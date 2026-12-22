@@ -176,6 +176,10 @@ private fun MozakraApp() {
     var arabic by remember { mutableStateOf(true) }
     var flashIndex by remember { mutableIntStateOf(0) }
     var showFlashAnswer by remember { mutableStateOf(false) }
+    val reviewPrefs = remember { context.getSharedPreferences("flashcard_review", Context.MODE_PRIVATE) }
+    var flashDueTimes by remember {
+        mutableStateOf((0 until flashQuestions.size).associateWith { reviewPrefs.getLong("due_$it", 0L) })
+    }
     var quizAnswer by remember { mutableIntStateOf(-1) }
     var quizChecked by remember { mutableStateOf(false) }
     var completedTasks by remember { mutableStateOf(setOf(0, 1)) }
@@ -276,9 +280,18 @@ private fun MozakraApp() {
                             "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
                             "progress" -> ProgressScreen(arabic, Modifier.weight(1f))
                             "settings" -> SettingsScreen(arabic, Modifier.weight(1f), { arabic = it }, { route = "profile" })
-                            "flashcards" -> FlashcardsScreen(arabic, flashIndex, showFlashAnswer,
+                            "flashcards" -> FlashcardsScreen(
+                                arabic, flashIndex, showFlashAnswer, flashDueTimes[flashIndex] ?: 0L,
                                 { showFlashAnswer = !showFlashAnswer },
-                                { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false })
+                                { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false },
+                                { intervalMillis ->
+                                    val dueAt = System.currentTimeMillis() + intervalMillis
+                                    reviewPrefs.edit().putLong("due_$flashIndex", dueAt).apply()
+                                    flashDueTimes = flashDueTimes + (flashIndex to dueAt)
+                                    flashIndex = (flashIndex + 1) % flashQuestions.size
+                                    showFlashAnswer = false
+                                }
+                            )
                             "quiz" -> QuizScreen(arabic, quizAnswer, quizChecked,
                                 { quizAnswer = it; quizChecked = false },
                                 { quizChecked = true },
@@ -622,10 +635,21 @@ private val flashQuestions = listOf(
 )
 
 @Composable
-private fun FlashcardsScreen(arabic: Boolean, index: Int, showAnswer: Boolean,
-                             toggle: () -> Unit, next: () -> Unit) {
+private fun FlashcardsScreen(
+    arabic: Boolean,
+    index: Int,
+    showAnswer: Boolean,
+    dueAt: Long,
+    toggle: () -> Unit,
+    next: () -> Unit,
+    review: (Long) -> Unit
+) {
+    val dueNow = dueAt <= System.currentTimeMillis()
+    val dueLabel = if (dueNow) label("مستحقة للمراجعة الآن", "Due for review now", arabic)
+        else label("تمت مراجعتها مسبقًا", "Already scheduled for review", arabic)
     ScreenColumn {
         Text("${index + 1} / ${flashQuestions.size}", color = Aqua, fontWeight = FontWeight.Bold)
+        Text(dueLabel, color = if (dueNow) Mint else Muted, fontSize = 12.sp)
         GlassPanel(Modifier.fillMaxWidth().heightIn(min = 270.dp).clickable { toggle() }) {
             Text(label("بطاقة مذاكرة", "Flashcard", arabic), color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(28.dp))
@@ -650,8 +674,24 @@ private fun FlashcardsScreen(arabic: Boolean, index: Int, showAnswer: Boolean,
             Text(if (showAnswer) label("إخفاء الإجابة", "Hide answer", arabic)
                 else label("إظهار الإجابة", "Show answer", arabic))
         }
+        if (showAnswer) {
+            Text(label("قيّم استيعابك لتحديد موعد المراجعة القادمة", "Rate your recall to schedule the next review", arabic),
+                color = Muted, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { review(10 * 60 * 1000L) }, modifier = Modifier.weight(1f)) {
+                    Text(label("صعبة · 10 د", "Hard · 10m", arabic), color = White)
+                }
+                Button(onClick = { review(24 * 60 * 60 * 1000L) }, modifier = Modifier.weight(1f)) {
+                    Text(label("جيدة · يوم", "Good · 1 day", arabic))
+                }
+            }
+            OutlinedButton(onClick = { review(3 * 24 * 60 * 60 * 1000L) },
+                modifier = Modifier.fillMaxWidth()) {
+                Text(label("سهلة · 3 أيام", "Easy · 3 days", arabic), color = Aqua)
+            }
+        }
         OutlinedButton(onClick = next, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Text(label("البطاقة التالية", "Next card", arabic), color = White)
+            Text(label("تخطي للبطاقة التالية", "Skip to next card", arabic), color = White)
             Icon(Icons.Rounded.ArrowForward, null, tint = White)
         }
     }
