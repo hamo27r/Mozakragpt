@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MozakraApp() {
+    val context = LocalContext.current
     var route by remember { mutableStateOf("home") }
     var arabic by remember { mutableStateOf(true) }
     var flashIndex by remember { mutableIntStateOf(0) }
@@ -190,7 +191,6 @@ private fun MozakraApp() {
     var pdfText by remember { mutableStateOf("") }
     var pdfLoading by remember { mutableStateOf(false) }
     var pdfError by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             pdfText = ""
