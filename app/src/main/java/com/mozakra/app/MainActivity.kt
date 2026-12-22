@@ -157,11 +157,13 @@ private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
                                 )
                                 try {
                                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    val latinText = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text.trim()
+                                    val latinText = runCatching {
+                                        Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text.trim()
+                                    }.getOrDefault("")
                                     val arabicText = runCatching {
                                         val tess = arabicOcr ?: TessBaseAPI().also { api ->
                                             val dataRoot = ensureArabicTessdata(context.applicationContext)
-                                            if (!api.init(dataRoot.absolutePath, "ara")) {
+                                            if (!api.init(dataRoot.absolutePath + File.separator, "ara")) {
                                                 api.recycle()
                                                 throw IllegalStateException("Could not initialize Arabic OCR.")
                                             }
@@ -891,7 +893,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text(label("اسأل محاضرتك", "Ask your lecture", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("ارفع ملفك الدراسي ثم اسأل عنه. ربط قراءة الملفات والإجابات بالذكاء الاصطناعي ما زال ضمن التطوير.", "Upload a study file and ask questions about it. File parsing and grounded AI answers are still under development.", arabic),
+            Text(label("ارفع ملفك الدراسي ثم اسأل عنه. الصفحات المصوّرة يمكن قراءتها بـ OCR عربي وإنجليزي؛ تنزيل نموذج العربية يحتاج اتصالًا بالإنترنت أول مرة. إجابات الذكاء الاصطناعي ما زالت ضمن التطوير.", "Upload a study file and ask questions about it. Scanned pages can use Arabic and English OCR; the Arabic model needs internet access for its first download. AI answers are still under development.", arabic),
                 color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = onPickPdf, modifier = Modifier.fillMaxWidth()) {
@@ -914,7 +916,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                     .distinct().count()
                 val ocrPages = Regex("\\[OCR\\]").findAll(pdfText).count()
                 Spacer(Modifier.height(12.dp))
-                Text(label("تم استخراج ${pdfText.length} حرف · ${sourcePages} صفحة · OCR إنجليزي: ${ocrPages}", "${pdfText.length} characters · ${sourcePages} pages · English OCR: ${ocrPages}", arabic),
+                Text(label("تم استخراج ${pdfText.length} حرف · ${sourcePages} صفحة · صفحات OCR: ${ocrPages}", "${pdfText.length} characters · ${sourcePages} pages · scanned OCR pages: ${ocrPages}", arabic),
                     color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(label("معاينة من بداية الملف:", "Preview from the beginning:", arabic), color = Ice, fontSize = 11.sp)
                 Text(pdfText.take(1800), color = Muted, fontSize = 12.sp, maxLines = 9, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
