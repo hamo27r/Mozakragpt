@@ -18,6 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
+import com.mozakra.app.ui.glass.backdrop.drawBackdrop
+import com.mozakra.app.ui.glass.backdrop.effects.blur
+import com.mozakra.app.ui.glass.backdrop.effects.lens
+import com.mozakra.app.ui.glass.backdrop.highlight.Highlight
+import com.mozakra.app.ui.glass.backdrop.shadow.Shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,14 +34,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 val LocalGlassIntensity = compositionLocalOf { 1f }
+val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /**
  * Mozakra's shared glass surface foundation.
  *
- * This first pass provides the material language (depth, cool tint, animated
- * specular reflection, bright upper rim and softer lower bounce) in one reusable
- * component. The true captured-backdrop refraction stage is intentionally kept
- * separate so it can be added without changing every screen again.
+ * Uses the vendored Kyant0 Backdrop v2 rendering pipeline for captured pixels,
+ * GPU blur and AGSL lens refraction, then layers Mozakra's animated tint and rims.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -55,19 +60,41 @@ fun LiquidGlassSurface(
         label = "glass-reflection-phase"
     )
 
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val capturedGlass = if (backdrop != null) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                blur(8.dp.toPx())
+                lens(
+                    refractionHeight = 24.dp.toPx(),
+                    refractionAmount = 18.dp.toPx(),
+                    depthEffect = true
+                )
+            },
+            highlight = { Highlight(width = 1.dp, blurRadius = 1.dp, alpha = 0.42f) },
+            shadow = { Shadow.Default },
+            onDrawSurface = { drawRect(Color(0x66101B30)) }
+        )
+    } else {
+        Modifier.background(Color(0xFF101B30))
+    }
+
     Box(
         modifier = modifier
             .shadow(26.dp, shape, clip = false, ambientColor = Color(0x664B8BCB), spotColor = Color(0x885B9ED8))
             .clip(shape)
+            .then(capturedGlass)
     ) {
         Box(
             Modifier.matchParentSize().background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFFBDEBFF).copy(alpha = (.19f + .045f * phase) * intensity),
-                        Color(0xFF638DBB).copy(alpha = .13f * intensity),
-                        Color(0xFF1B2C47).copy(alpha = .56f * intensity),
-                        Color(0xFF101B30).copy(alpha = .72f * intensity)
+                        Color(0xFFBDEBFF).copy(alpha = (.09f + .025f * phase) * intensity),
+                        Color(0xFF638DBB).copy(alpha = .07f * intensity),
+                        Color(0xFF1B2C47).copy(alpha = .22f * intensity),
+                        Color(0xFF101B30).copy(alpha = .28f * intensity)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(900f, 1200f)
