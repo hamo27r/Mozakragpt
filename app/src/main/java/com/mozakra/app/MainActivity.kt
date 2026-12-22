@@ -2965,12 +2965,96 @@ private fun AcademicProfileSettings(arabic: Boolean) {
 }
 
 @Composable
+private fun StudyReminderSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(StudyReminderAlarm.PREFS, Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var hour by remember { mutableIntStateOf(prefs.getInt("hour", 20).coerceIn(0, 23)) }
+    var minute by remember { mutableIntStateOf(prefs.getInt("minute", 0).coerceIn(0, 59)) }
+
+    fun saveReminder(isEnabled: Boolean, selectedHour: Int = hour, selectedMinute: Int = minute) {
+        prefs.edit()
+            .putBoolean("enabled", isEnabled)
+            .putInt("hour", selectedHour)
+            .putInt("minute", selectedMinute)
+            .apply()
+        enabled = isEnabled
+        hour = selectedHour
+        minute = selectedMinute
+        if (isEnabled) StudyReminderAlarm.scheduleNext(context) else StudyReminderAlarm.cancel(context)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            saveReminder(true)
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                label("يجب السماح بالإشعارات لتفعيل التذكير.", "Allow notifications to enable reminders.", arabic),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.NotificationsActive, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("تذكير المذاكرة اليومي", "Daily study reminder", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("إشعار محلي في الوقت الذي تختاره.", "A local notification at the time you choose.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = { checked ->
+                    if (checked && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        !StudyReminderAlarm.isNotificationAllowed(context)) {
+                        permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        saveReminder(checked)
+                    }
+                }
+            )
+        }
+        OutlinedButton(
+            onClick = {
+                android.app.TimePickerDialog(
+                    context,
+                    { _, selectedHour, selectedMinute ->
+                        saveReminder(enabled, selectedHour, selectedMinute)
+                    },
+                    hour,
+                    minute,
+                    false
+                ).show()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Schedule, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("وقت التذكير: %02d:%02d".format(hour, minute),
+                "Reminder time: %02d:%02d".format(hour, minute), arabic))
+        }
+        Text(label(
+            "التذكير يعمل على هذا الجهاز فقط، وموعد الإشعار تقريبي وقد يتأخر حسب وضع توفير الطاقة.",
+            "Reminders run on this device only. Delivery time is approximate and may be delayed by battery optimization.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
                            setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
+        StudyReminderSettings(arabic)
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Person, null, tint = Aqua)
