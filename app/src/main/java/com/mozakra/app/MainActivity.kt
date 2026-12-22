@@ -1635,7 +1635,7 @@ private fun NotesScreen(arabic: Boolean) {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, note.title)
-                                putExtra(Intent.EXTRA_TEXT, note.title + "\\n\\n" + note.body)
+                                putExtra(Intent.EXTRA_TEXT, note.title + "\n\n" + note.body)
                             }
                             context.startActivity(Intent.createChooser(
                                 shareIntent, label("مشاركة الملاحظة", "Share note", arabic)
