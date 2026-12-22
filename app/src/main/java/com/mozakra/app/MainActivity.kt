@@ -209,6 +209,39 @@ private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
     return PdfReadResult(output.toString().take(30000), ocrUnavailable)
 }
 
+private fun buildLocalPdfSummary(text: String): String {
+    val stopWords = setOf(
+        "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
+        "have", "has", "into", "their", "there", "which", "when", "where", "what",
+        "من", "في", "على", "الى", "إلى", "عن", "هو", "هي", "هذا", "هذه", "ذلك",
+        "التي", "الذي", "كما", "مع", "كان", "تكون", "يكون", "بين", "بعد", "قبل"
+    )
+    val sentences = text.split(Regex("(?=\\[صفحة \\d+\\])|[\\n.!?؟؛]+"))
+        .map { it.replace("[OCR]", "").trim() }
+        .filter { it.length >= 35 }
+        .mapIndexed { index, sentence ->
+            val page = Regex("\\[صفحة (\\d+)\\]").find(sentence)?.groupValues?.get(1) ?: "؟"
+            val body = sentence.replace(Regex("^\\[صفحة \\d+\\]"), "").trim()
+            val words = body.lowercase()
+                .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
+                .replace(Regex("[أإآ]"), "ا").replace("ى", "ي")
+                .split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { it.length > 2 && it !in stopWords }
+            Triple(index, page, Pair(body, words))
+        }
+        .filter { it.third.second.size >= 4 }
+    if (sentences.isEmpty()) return "لم نعثر على جمل كافية لتكوين ملخص أولي."
+    val frequencies = sentences.flatMap { it.third.second }.groupingBy { it }.eachCount()
+    val ranked = sentences.map { item ->
+        val words = item.third.second
+        val score = words.sumOf { 1.0 / (words.size.coerceAtLeast(1)) * (frequencies[it] ?: 1) }
+        item to score
+    }.sortedByDescending { it.second }.take(6).sortedBy { it.first.first }
+    return ranked.mapIndexed { index, pair ->
+        "${index + 1}. صفحة ${pair.first.second}: ${pair.first.third.first}"
+    }.joinToString("\n\n")
+}
+
 private fun searchPdfPassages(text: String, question: String): String {
     val normalizedQuestion = question.lowercase()
         .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
@@ -265,7 +298,7 @@ private fun MozakraApp() {
     var quizChecked by remember { mutableStateOf(false) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
-    var pdfAnswer by remember { mutableStateOf("") }
+    var pdfAnswer by remember { mutableStateOf("") }\n    var pdfSummary by remember { mutableStateOf("") }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
     var pdfText by remember { mutableStateOf("") }
     var pdfLoading by remember { mutableStateOf(false) }
@@ -392,7 +425,15 @@ private fun MozakraApp() {
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
                                 plannerPrefs.edit().putBoolean("task_$index", checked).apply()
                             }
-                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it; chatSent = false; pdfAnswer = "" }, chatSent, { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer) { pdfPicker.launch(arrayOf("application/pdf")) }
+                            "pdf" -> AskPdfScreen(
+                                arabic, chatText,
+                                { chatText = it; chatSent = false; pdfAnswer = "" },
+                                chatSent,
+                                { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
+                                selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
+                                pdfSummary,
+                                { pdfSummary = buildLocalPdfSummary(pdfText) }
+                            ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
@@ -887,7 +928,8 @@ private fun PlannerScreen(arabic: Boolean, completed: Set<Int>, onToggle: (Int, 
 @Composable
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
-                         pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String, onPickPdf: () -> Unit) {
+                         pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
+                         pdfSummary: String, onSummarize: () -> Unit, onPickPdf: () -> Unit) {
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
@@ -924,6 +966,25 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             if (pdfError != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(pdfError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = onSummarize,
+                enabled = pdfText.isNotBlank() && !pdfLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إنشاء ملخص أولي من الملف", "Create a quick local summary", arabic))
+            }
+            if (pdfSummary.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("ملخص أولي من محتوى الملف", "Quick summary from document text", arabic),
+                        color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfSummary, color = White, fontSize = 13.sp)
+                    Text(label("ملخص آلي محلي يعتمد على تكرار الكلمات والجمل، وليس تلخيصًا بالذكاء الاصطناعي.", "A local extractive summary based on sentence and term frequency, not an AI-generated summary.", arabic),
+                        color = Muted, fontSize = 11.sp)
+                }
             }
         }
         OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
