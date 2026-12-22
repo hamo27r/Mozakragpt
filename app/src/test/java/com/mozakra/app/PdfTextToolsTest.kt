@@ -8,7 +8,7 @@ import org.junit.Test
 class PdfTextToolsTest {
     @Test
     fun normalizesArabicAlefYaAndDiacritics() {
-        assertEquals("الى يسير", normalizeStudyText("إِلَى يَسِير"))
+        assertEquals("الي يسير", normalizeStudyText("إِلَى يَسِير"))
     }
 
     @Test
