@@ -6,6 +6,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -145,16 +151,30 @@ private fun GlassPanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // A slow moving specular highlight gives the glass surface a subtle,
+    // living reflection without distracting from the study content.
+    val reflection = rememberInfiniteTransition(label = "glass-reflection")
+    val phase by reflection.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "reflection-phase"
+    )
+    val rimAlpha = .30f + (.22f * phase)
     Column(
-        modifier.shadow(22.dp, RoundedCornerShape(28.dp))
+        modifier.shadow(24.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
             .background(Brush.linearGradient(listOf(
-                Color(0xFF456184).copy(.40f),
-                Color(0xFF1B2B43).copy(.78f),
-                Color(0xFF111A2C).copy(.88f)
+                Color(0xFF789BC5).copy(.18f + .08f * phase),
+                Color(0xFF263D5C).copy(.72f),
+                Color(0xFF111A2C).copy(.91f)
             )))
             .border(1.dp, Brush.linearGradient(listOf(
-                Color.White.copy(.52f), Ice.copy(.23f), Color.White.copy(.07f), Aqua.copy(.16f)
+                Color.White.copy(.48f), Ice.copy(rimAlpha),
+                Color.White.copy(.08f), Aqua.copy(.12f + .12f * (1f - phase))
             )), RoundedCornerShape(28.dp))
             .padding(18.dp),
         content = content
