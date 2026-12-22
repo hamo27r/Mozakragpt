@@ -29,11 +29,14 @@ import com.mozakra.app.ui.glass.backdrop.effects.lens
 import com.mozakra.app.ui.glass.backdrop.highlight.Highlight
 import com.mozakra.app.ui.glass.backdrop.highlight.HighlightStyle
 import com.mozakra.app.ui.glass.backdrop.shadow.Shadow
+import com.mozakra.app.ui.glass.material.GlassMaterial
+import com.mozakra.app.ui.glass.material.GlassRole
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -59,9 +62,14 @@ fun LiquidGlassSurface(
     shape: Shape = RoundedCornerShape(28.dp),
     contentPadding: Dp = 18.dp,
     dockMaterial: Boolean = false,
+    behindColor: Color = Color(0xFF10182A),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val intensity = LocalGlassIntensity.current.coerceIn(0.5f, 1.5f)
+    val glassRole = if (dockMaterial) GlassRole.Dock else GlassRole.Pill
+    val behindLuminance = behindColor.luminance()
+    val glassSpec = GlassMaterial.spec(glassRole, behindLuminance)
+    val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance)
     val lightAngle = rememberGlassLightAngle(enabled = dockMaterial)
     val backdrop = LocalLiquidGlassBackdrop.current
     val capturedGlass = if (backdrop != null) {
@@ -70,16 +78,15 @@ fun LiquidGlassSurface(
             shape = { shape },
             effects = {
                 // Saturation and a light frost precede the rounded-edge lens refraction.
-                colorControls(saturation = 1.5f)
-                val blurDp = if (dockMaterial) 1.2f else 5f
-                val lensHeightDp = if (dockMaterial) 14.4f else 24f
-                val lensAmountDp = if (dockMaterial) 14.4f else 34f
-                blur((blurDp * intensity).dp.toPx())
+                colorControls(saturation = glassSpec.saturation)
+                // Keep Exhale's role-specific optical proportions while preserving Mozakra's lighter frost.
+                val blurScale = if (dockMaterial) 0.25f else 0.25f
+                blur((glassSpec.blurDp * blurScale * intensity).dp.toPx())
                 lens(
-                    refractionHeight = (lensHeightDp * intensity).dp.toPx(),
-                    refractionAmount = (lensAmountDp * intensity).dp.toPx(),
+                    refractionHeight = (glassSpec.refractionHeightDp * intensity).dp.toPx(),
+                    refractionAmount = (glassSpec.refractionAmountDp * intensity).dp.toPx(),
                     depthEffect = true,
-                    chromaticAberrationAmount = 0f
+                    chromaticAberrationAmount = glassSpec.chromaticAberration
                 )
             },
             highlight = {
@@ -97,11 +104,11 @@ fun LiquidGlassSurface(
             },
             shadow = { Shadow.Default },
             onDrawSurface = {
-                drawRect(if (dockMaterial) Color(0x47121212) else Color(0x23F2F2F7))
+                drawRect(materialTint)
             }
         )
     } else {
-        Modifier.background(if (dockMaterial) Color(0x47121212) else Color(0x4DF2F2F7))
+        Modifier.background(materialTint)
     }
 
     Box(
