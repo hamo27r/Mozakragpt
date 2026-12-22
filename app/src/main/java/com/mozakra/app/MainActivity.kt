@@ -1458,7 +1458,8 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                 val front = item.optString("front").trim()
                 val back = item.optString("back").trim()
                 if (front.isBlank() || back.isBlank()) null else UserFlashcard(
-                    front, back, item.optLong("dueAt", 0L), item.optInt("intervalDays", 0)
+                    front, back, item.optLong("dueAt", 0L), item.optInt("intervalDays", 0),
+                    item.optInt("repetitions", 0), item.optDouble("easeFactor", 2.5)
                 )
             }
         }.getOrDefault(emptyList()))
@@ -1475,7 +1476,8 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
         val array = JSONArray()
         updated.forEach { card ->
             array.put(JSONObject().put("front", card.front).put("back", card.back)
-                .put("dueAt", card.dueAt).put("intervalDays", card.intervalDays))
+                .put("dueAt", card.dueAt).put("intervalDays", card.intervalDays)
+                .put("repetitions", card.repetitions).put("easeFactor", card.easeFactor))
         }
         prefs.edit().putString("cards", array.toString()).apply()
         cards = updated
@@ -1556,16 +1558,26 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                 "Rate your recall to schedule the next review", arabic), color = Muted, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    Triple(label("صعبة", "Again", arabic), 10L * 60L * 1000L, 0),
-                    Triple(label("جيدة", "Good", arabic), 24L * 60L * 60L * 1000L, 1),
-                    Triple(label("سهلة", "Easy", arabic), 3L * 24L * 60L * 60L * 1000L, 3)
-                ).forEach { (rating, delayMillis, days) ->
+                    Triple(label("صعبة", "Again", arabic), 0, Color(0xFFFFB4AB)),
+                    Triple(label("متوسطة", "Hard", arabic), 1, Color(0xFFFFD18A)),
+                    Triple(label("جيدة", "Good", arabic), 2, Aqua),
+                    Triple(label("سهلة", "Easy", arabic), 3, Mint)
+                ).forEach { (rating, grade, tint) ->
                     OutlinedButton(
                         onClick = {
                             val updated = cards.toMutableList()
+                            val schedule = SpacedRepetition.schedule(
+                                rating = grade,
+                                nowMillis = System.currentTimeMillis(),
+                                previousIntervalDays = current.intervalDays,
+                                previousRepetitions = current.repetitions,
+                                previousEaseFactor = current.easeFactor
+                            )
                             updated[reviewIndex] = current.copy(
-                                dueAt = System.currentTimeMillis() + delayMillis,
-                                intervalDays = days
+                                dueAt = schedule.dueAt,
+                                intervalDays = schedule.intervalDays,
+                                repetitions = schedule.repetitions,
+                                easeFactor = schedule.easeFactor
                             )
                             persist(updated)
                             reviewedCount += 1
@@ -1575,7 +1587,7 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                         },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-                    ) { Text(rating, color = White, fontSize = 12.sp) }
+                    ) { Text(rating, color = tint, fontSize = 12.sp) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1633,7 +1645,9 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
             Button(
                 onClick = {
                     val updated = cards.toMutableList()
-                    val card = UserFlashcard(front.trim(), back.trim())
+                    val card = if (editingIndex in updated.indices) {
+                        updated[editingIndex].copy(front = front.trim(), back = back.trim())
+                    } else UserFlashcard(front.trim(), back.trim())
                     if (editingIndex in updated.indices) updated[editingIndex] = card
                     else updated.add(0, card)
                     persist(updated)
@@ -1907,7 +1921,9 @@ private data class UserFlashcard(
     val front: String,
     val back: String,
     val dueAt: Long = 0L,
-    val intervalDays: Int = 0
+    val intervalDays: Int = 0,
+    val repetitions: Int = 0,
+    val easeFactor: Double = 2.5
 )
 
 
