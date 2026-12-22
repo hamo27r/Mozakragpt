@@ -3,8 +3,10 @@ package com.mozakra.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -16,57 +18,104 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Night = Color(0xFF080D19)
-private val Ice = Color(0xFF91B9FF)
-private val Aqua = Color(0xFF72E0F5)
-private val Purple = Color(0xFFA18CFF)
-private val SecondaryText = Color(0xFFA8B4C9)
+private val Night = Color(0xFF070B16)
+private val Ice = Color(0xFF9CC4FF)
+private val Aqua = Color(0xFF75E4F4)
+private val Violet = Color(0xFFAA96FF)
+private val Mint = Color(0xFF78E2C0)
+private val Muted = Color(0xFFAAB7CC)
+private val White = Color(0xFFF5F8FF)
+
+private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(8, 13, 25)
-        window.navigationBarColor = android.graphics.Color.rgb(8, 13, 25)
+        window.statusBarColor = android.graphics.Color.rgb(7, 11, 22)
+        window.navigationBarColor = android.graphics.Color.rgb(7, 11, 22)
         setContent { MozakraApp() }
     }
 }
 
 @Composable
 private fun MozakraApp() {
-    var tab by remember { mutableIntStateOf(0) }
+    var route by remember { mutableStateOf("home") }
+    var arabic by remember { mutableStateOf(true) }
+    var flashIndex by remember { mutableIntStateOf(0) }
+    var showFlashAnswer by remember { mutableStateOf(false) }
+    var quizAnswer by remember { mutableIntStateOf(-1) }
+    var quizChecked by remember { mutableStateOf(false) }
+    var completedTasks by remember { mutableStateOf(setOf(0, 1)) }
+    var chatText by remember { mutableStateOf("") }
+    var chatSent by remember { mutableStateOf(false) }
+
     MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night)) {
-        Box(Modifier.fillMaxSize().background(Night)) {
-            AmbientGlow()
-            Scaffold(
-                containerColor = Color.Transparent,
-                bottomBar = { NavigationBar(containerColor = Color(0xDD101A2B)) {
-                    val items = listOf("الرئيسية", "المكتبة", "إنجازي", "الإعدادات")
-                    val icons = listOf(Icons.Rounded.Home, Icons.Rounded.MenuBook, Icons.Rounded.Insights, Icons.Rounded.Settings)
-                    items.forEachIndexed { index, label ->
-                        NavigationBarItem(
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            icon = { Icon(icons[index], contentDescription = label) },
-                            label = { Text(label, fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Ice, selectedTextColor = Ice, indicatorColor = Ice.copy(.13f), unselectedIconColor = SecondaryText, unselectedTextColor = SecondaryText)
-                        )
+        CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            Box(Modifier.fillMaxSize().background(Night)) {
+                AmbientBackdrop()
+                val mainTab = route in listOf("home", "library", "progress", "settings")
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    bottomBar = {
+                        if (mainTab) FloatingNavigation(route, arabic) { route = it }
                     }
-                } }
-            ) { padding ->
-                when (tab) {
-                    0 -> HomeScreen(Modifier.padding(padding))
-                    1 -> SimplePage("مكتبة المواد", "كل محاضراتك وملفاتك في مكان واحد", Icons.Rounded.MenuBook, Modifier.padding(padding))
-                    2 -> SimplePage("إنجازك", "تابع تقدمك ونقاط قوتك", Icons.Rounded.Insights, Modifier.padding(padding))
-                    else -> SimplePage("الإعدادات", "خصص تجربة مذاكرتك", Icons.Rounded.Settings, Modifier.padding(padding))
+                ) { insets ->
+                    Column(Modifier.fillMaxSize().padding(bottom = insets.calculateBottomPadding())) {
+                        if (route !in listOf("home", "library", "progress", "settings")) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { route = "home" }) {
+                                    Icon(Icons.Rounded.ArrowBack, null, tint = White)
+                                }
+                                Text(
+                                    when (route) {
+                                        "pdf" -> label("اسأل ملفك", "Ask your PDF", arabic)
+                                        "flashcards" -> label("فلاش كارد", "Flashcards", arabic)
+                                        "quiz" -> label("اختبر نفسك", "Self-test", arabic)
+                                        "planner" -> label("خطة المذاكرة", "Study plan", arabic)
+                                        "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
+                                        "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
+                                        "profile" -> label("حسابي", "My account", arabic)
+                                        else -> "Mozakra"
+                                    },
+                                    color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        when (route) {
+                            "home" -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
+                            "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
+                            "progress" -> ProgressScreen(arabic, Modifier.weight(1f))
+                            "settings" -> SettingsScreen(arabic, Modifier.weight(1f), { arabic = it }, { route = "profile" })
+                            "flashcards" -> FlashcardsScreen(arabic, flashIndex, showFlashAnswer,
+                                { showFlashAnswer = !showFlashAnswer },
+                                { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false })
+                            "quiz" -> QuizScreen(arabic, quizAnswer, quizChecked,
+                                { quizAnswer = it; quizChecked = false },
+                                { quizChecked = true },
+                                { quizAnswer = -1; quizChecked = false })
+                            "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
+                                completedTasks = if (checked) completedTasks + index else completedTasks - index
+                            }
+                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { chatSent = true })
+                            "tutor" -> TutorScreen(arabic)
+                            "groups" -> GroupsScreen(arabic)
+                            "profile" -> ProfileScreen(arabic)
+                            else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
+                        }
+                    }
                 }
             }
         }
@@ -74,101 +123,577 @@ private fun MozakraApp() {
 }
 
 @Composable
-private fun AmbientGlow() {
+private fun AmbientBackdrop() {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.offset((-100).dp, 60.dp).size(260.dp).blur(90.dp).background(Ice.copy(.19f), CircleShape))
-        Box(Modifier.align(Alignment.TopEnd).offset(100.dp, 280.dp).size(260.dp).blur(100.dp).background(Purple.copy(.17f), CircleShape))
-        Box(Modifier.align(Alignment.BottomCenter).offset(y = 100.dp).size(230.dp).blur(90.dp).background(Aqua.copy(.12f), CircleShape))
+        Box(Modifier.offset((-100).dp, 70.dp).size(280.dp).background(
+            Brush.radialGradient(listOf(Ice.copy(.22f), Color.Transparent)), CircleShape))
+        Box(Modifier.align(Alignment.TopEnd).offset(100.dp, 250.dp).size(300.dp).background(
+            Brush.radialGradient(listOf(Violet.copy(.20f), Color.Transparent)), CircleShape))
+        Box(Modifier.align(Alignment.BottomCenter).offset(y = 110.dp).size(280.dp).background(
+            Brush.radialGradient(listOf(Aqua.copy(.15f), Color.Transparent)), CircleShape))
     }
 }
 
 @Composable
-private fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun GlassPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
-        modifier.shadow(20.dp, RoundedCornerShape(28.dp))
+        modifier.shadow(22.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF304461).copy(.72f), Color(0xFF18263C).copy(.72f), Color(0xFF111A2B).copy(.82f))))
-            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.38f), Ice.copy(.16f), Color.White.copy(.06f))), RoundedCornerShape(28.dp))
+            .background(Brush.linearGradient(listOf(
+                Color(0xFF456184).copy(.40f),
+                Color(0xFF1B2B43).copy(.78f),
+                Color(0xFF111A2C).copy(.88f)
+            )))
+            .border(1.dp, Brush.linearGradient(listOf(
+                Color.White.copy(.52f), Ice.copy(.23f), Color.White.copy(.07f), Aqua.copy(.16f)
+            )), RoundedCornerShape(28.dp))
             .padding(18.dp),
         content = content
     )
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+private fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(17.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (String) -> Unit) {
+    NavigationBar(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(25.dp))
+            .border(1.dp, Color.White.copy(.17f), RoundedCornerShape(25.dp)),
+        containerColor = Color(0xE817263B),
+        tonalElevation = 0.dp
+    ) {
+        val entries = listOf(
+            Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
+            Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
+            Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
+            Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
+        )
+        entries.forEach { (key, icon, title) ->
+            NavigationBarItem(
+                selected = route == key,
+                onClick = { onNavigate(key) },
+                icon = { Icon(icon, contentDescription = title) },
+                label = { Text(title, fontSize = 10.sp) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Ice, selectedTextColor = Ice,
+                    indicatorColor = Ice.copy(.13f),
+                    unselectedIconColor = Muted, unselectedTextColor = Muted
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (String) -> Unit) {
+    ScreenColumn(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("أهلاً بيك 👋", color = SecondaryText, fontSize = 14.sp)
-                Text("جاهز تذاكر؟", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(label("أهلاً بيك 👋", "Welcome back 👋", arabic), color = Muted, fontSize = 14.sp)
+                Text(label("جاهز تحقق هدفك؟", "Ready for your next goal?", arabic),
+                    color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             }
-            Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Ice.copy(.45f), Purple.copy(.35f)))).border(1.dp, Color.White.copy(.3f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Person, null, tint = Color.White)
+            Box(Modifier.size(48.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.42f))))
+                .border(1.dp, Color.White.copy(.35f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Person, null, tint = White)
             }
         }
-        GlassCard(Modifier.fillMaxWidth()) {
+        GlassPanel(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("هدفك اليوم", color = SecondaryText, fontSize = 13.sp)
-                    Text("كل جلسة بتقربك لهدفك", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text("أنجزت 2 من 4 جلسات", color = SecondaryText, fontSize = 12.sp)
+                    Text(label("هدفك اليوم", "Today's goal", arabic), color = Muted, fontSize = 13.sp)
+                    Text(label("خطوة صغيرة كل يوم", "Small steps, every day", arabic),
+                        color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label("أنجزت جلستين من أربع", "2 of 4 sessions completed", arabic),
+                        color = Muted, fontSize = 12.sp)
                 }
-                Box(Modifier.size(76.dp).clip(CircleShape).background(Color.White.copy(.07f)).border(5.dp, Aqua.copy(.8f), CircleShape), contentAlignment = Alignment.Center) {
-                    Text("50%", color = Color.White, fontWeight = FontWeight.Bold)
+                Box(Modifier.size(76.dp).clip(CircleShape)
+                    .background(Color.White.copy(.06f))
+                    .border(5.dp, Aqua.copy(.85f), CircleShape), contentAlignment = Alignment.Center) {
+                    Text("50%", color = White, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(15.dp))
-            LinearProgressIndicator(progress = { .5f }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape), color = Aqua, trackColor = Color.White.copy(.1f))
+            LinearProgressIndicator(progress = { .5f },
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                color = Aqua, trackColor = Color.White.copy(.1f))
         }
-        Text("كمّل مذاكرتك", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label("كمّل مذاكرتك", "Continue learning", arabic),
+                color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(label("عرض الكل", "View all", arabic), color = Ice, fontSize = 12.sp,
+                modifier = Modifier.clickable { open("library") })
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(Ice.copy(.17f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Biotech, null, tint = Ice, modifier = Modifier.size(28.dp))
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(17.dp))
+                    .background(Ice.copy(.16f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Biotech, null, tint = Ice, modifier = Modifier.size(27.dp))
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Biochemistry", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text("Carbohydrates · 35 min", color = SecondaryText, fontSize = 12.sp)
+                    Text("Biochemistry", color = White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text("Carbohydrates · 35 min", color = Muted, fontSize = 12.sp)
                 }
                 Icon(Icons.Rounded.ChevronRight, null, tint = Ice)
             }
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = Ice.copy(.18f), contentColor = Color.White), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                Text("كمّل من حيث توقفت")
+            Spacer(Modifier.height(15.dp))
+            Button(onClick = { open("library") }, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Ice.copy(.18f), contentColor = White)) {
+                Text(label("كمّل من حيث توقفت", "Continue studying", arabic))
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.Rounded.ArrowForward, null)
             }
         }
-        Text("أدوات المذاكرة", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(label("أدوات المذاكرة", "Study tools", arabic), color = White,
+            fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickTool("اسأل ملفك", Icons.Rounded.PictureAsPdf, Modifier.weight(1f))
-            QuickTool("فلاش كارد", Icons.Rounded.Style, Modifier.weight(1f))
+            ToolTile(label("اسأل ملفك", "Ask your PDF", arabic), Icons.Rounded.PictureAsPdf, Modifier.weight(1f)) { open("pdf") }
+            ToolTile(label("فلاش كارد", "Flashcards", arabic), Icons.Rounded.Style, Modifier.weight(1f)) { open("flashcards") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickTool("اختبر نفسك", Icons.Rounded.Quiz, Modifier.weight(1f))
-            QuickTool("خطة مذاكرة", Icons.Rounded.CalendarMonth, Modifier.weight(1f))
+            ToolTile(label("اختبر نفسك", "Self-test", arabic), Icons.Rounded.Quiz, Modifier.weight(1f)) { open("quiz") }
+            ToolTile(label("خطة مذاكرة", "Study plan", arabic), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) { open("planner") }
         }
-    }
-}
-
-@Composable
-private fun QuickTool(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    GlassCard(modifier) {
-        Icon(icon, null, tint = Aqua, modifier = Modifier.size(25.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(title, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun SimplePage(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text(title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        GlassCard(Modifier.fillMaxWidth()) {
-            Icon(icon, null, tint = Aqua, modifier = Modifier.size(34.dp))
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.AutoAwesome, tint = Violet, contentDescription = null, modifier = Modifier.size(27.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label("Mozakra Intelligence", "Mozakra Intelligence", arabic),
+                        color = White, fontWeight = FontWeight.Bold)
+                    Text(label("مساعدك لتنظيم رحلة التعلم", "Your learning companion", arabic),
+                        color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
+            }
             Spacer(Modifier.height(12.dp))
-            Text(subtitle, color = SecondaryText, fontSize = 14.sp)
+            Button(onClick = { open("tutor") }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Violet.copy(.2f)),
+                shape = RoundedCornerShape(15.dp)) {
+                Text(label("افتح المعلم الذكي", "Open AI tutor", arabic), color = White)
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Groups, tint = Mint, contentDescription = null)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label("ذاكر مع مجتمعك", "Study with your community", arabic),
+                        color = White, fontWeight = FontWeight.SemiBold)
+                    Text(label("مجموعات وتحديات ومشاركة", "Groups, challenges and sharing", arabic),
+                        color = Muted, fontSize = 12.sp)
+                }
+                Text(label("افتح", "Open", arabic), color = Ice,
+                    modifier = Modifier.clickable { open("groups") })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolTile(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                     modifier: Modifier = Modifier, onClick: () -> Unit) {
+    GlassPanel(modifier.clickable(onClick = onClick)) {
+        Icon(icon, null, tint = Aqua, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(title, color = White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun LibraryScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val subjects = listOf(
+        Triple("Anatomy", "التشريح", "12 lectures · 4 reviewed"),
+        Triple("Physiology", "الفسيولوجي", "9 lectures · 3 reviewed"),
+        Triple("Biochemistry", "الكيمياء الحيوية", "15 lectures · 6 reviewed"),
+        Triple("Histology", "الأنسجة", "8 lectures · 2 reviewed"),
+        Triple("Embryology", "الأجنة", "7 lectures · 1 reviewed")
+    )
+    ScreenColumn(modifier) {
+        Text(label("مكتبتك الدراسية", "Your study library", arabic),
+            color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(label("موادك ومحاضراتك في مكان واحد", "Your subjects and lectures in one place", arabic),
+            color = Muted, fontSize = 13.sp)
+        OutlinedTextField(value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text(label("ابحث عن مادة...", "Search subjects...", arabic), color = Muted) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Muted) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = White, unfocusedTextColor = White,
+                focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                cursorColor = Ice
+            ), shape = RoundedCornerShape(18.dp))
+        GlassPanel(Modifier.fillMaxWidth().clickable { open("pdf") }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CloudUpload, null, tint = Aqua, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label("أضف محاضرة أو ملف", "Add a lecture or file", arabic),
+                        color = White, fontWeight = FontWeight.Bold)
+                    Text(label("PDF · صور · ملاحظات", "PDF · Images · Notes", arabic),
+                        color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.Add, null, tint = Ice)
+            }
+        }
+        subjects.filter { (if (arabic) it.second else it.first).contains(query, true) ||
+            it.first.contains(query, true) }.forEachIndexed { index, subject ->
+            GlassPanel(Modifier.fillMaxWidth().clickable { open("pdf") }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                        .background(listOf(Ice, Aqua, Violet, Mint, Ice)[index % 5].copy(.17f)),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MenuBook, null, tint = listOf(Ice, Aqua, Violet, Mint, Ice)[index % 5])
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (arabic) subject.second else subject.first,
+                            color = White, fontWeight = FontWeight.SemiBold)
+                        Text(subject.third, color = Muted, fontSize = 11.sp)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressScreen(arabic: Boolean, modifier: Modifier = Modifier) {
+    ScreenColumn(modifier) {
+        Text(label("إنجازك وتقدمك", "Your progress", arabic),
+            color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(label("نظرة عامة على رحلة مذاكرتك", "An overview of your learning journey", arabic),
+            color = Muted, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatCard(label("ساعات مذاكرة", "Study hours", arabic), "18.5", Icons.Rounded.Timer, Modifier.weight(1f))
+            StatCard(label("محاضرات", "Lectures", arabic), "24", Icons.Rounded.MenuBook, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatCard(label("اختبارات", "Quizzes", arabic), "12", Icons.Rounded.Quiz, Modifier.weight(1f))
+            StatCard(label("سلسلة أيام", "Day streak", arabic), "6", Icons.Rounded.LocalFireDepartment, Modifier.weight(1f))
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("تقدم المواد", "Subject progress", arabic), color = White, fontWeight = FontWeight.Bold)
+            listOf("Anatomy" to .72f, "Physiology" to .58f, "Biochemistry" to .83f, "Histology" to .41f).forEach { (name, value) ->
+                Spacer(Modifier.height(13.dp))
+                Row {
+                    Text(name, color = White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text("${(value * 100).toInt()}%", color = Aqua, fontSize = 12.sp)
+                }
+                LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                    color = Aqua, trackColor = Color.White.copy(.1f))
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = Violet)
+            Spacer(Modifier.height(8.dp))
+            Text(label("تحليل نقاط القوة والضعف", "Strengths and weaknesses", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(label("سيظهر التحليل الذكي بعد تسجيل نتائج اختباراتك.", "Smart insights will appear as you complete more assessments.", arabic),
+                color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, value: String,
+                     icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    GlassPanel(modifier) {
+        Icon(icon, null, tint = Aqua)
+        Spacer(Modifier.height(10.dp))
+        Text(value, color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Muted, fontSize = 11.sp)
+    }
+}
+
+private val flashQuestions = listOf(
+    "What is the main function of mitochondria?" to "ATP production through cellular respiration.",
+    "Which bond links amino acids?" to "The peptide bond.",
+    "What is the functional unit of the kidney?" to "The nephron.",
+    "Which cells produce myelin in the CNS?" to "Oligodendrocytes."
+)
+
+@Composable
+private fun FlashcardsScreen(arabic: Boolean, index: Int, showAnswer: Boolean,
+                             toggle: () -> Unit, next: () -> Unit) {
+    ScreenColumn {
+        Text("${index + 1} / ${flashQuestions.size}", color = Aqua, fontWeight = FontWeight.Bold)
+        GlassPanel(Modifier.fillMaxWidth().heightIn(min = 270.dp).clickable { toggle() }) {
+            Text(label("بطاقة مذاكرة", "Flashcard", arabic), color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(28.dp))
+            Text(if (arabic) listOf("ما الوظيفة الأساسية للميتوكوندريا؟", "ما الرابطة التي تصل الأحماض الأمينية؟", "ما الوحدة الوظيفية للكلية؟", "ما الخلايا التي تنتج الميالين في الجهاز العصبي المركزي؟")[index]
+                else flashQuestions[index].first,
+                color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(26.dp))
+            AnimatedVisibility(showAnswer) {
+                Column {
+                    Divider(color = Color.White.copy(.16f))
+                    Spacer(Modifier.height(18.dp))
+                    Text(if (arabic) listOf("إنتاج ATP من خلال التنفس الخلوي.", "الرابطة الببتيدية.", "النفرون.", "الخلايا قليلة التغصن (Oligodendrocytes).")[index]
+                        else flashQuestions[index].second,
+                        color = Aqua, fontSize = 17.sp)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(label("اضغط على البطاقة لإظهار الإجابة", "Tap the card to reveal the answer", arabic),
+                color = Muted, fontSize = 11.sp)
+        }
+        Button(onClick = toggle, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            Text(if (showAnswer) label("إخفاء الإجابة", "Hide answer", arabic)
+                else label("إظهار الإجابة", "Show answer", arabic))
+        }
+        OutlinedButton(onClick = next, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            Text(label("البطاقة التالية", "Next card", arabic), color = White)
+            Icon(Icons.Rounded.ArrowForward, null, tint = White)
+        }
+    }
+}
+
+@Composable
+private fun QuizScreen(arabic: Boolean, answer: Int, checked: Boolean,
+                       select: (Int) -> Unit, check: () -> Unit, reset: () -> Unit) {
+    val options = if (arabic) listOf("إنتاج الطاقة ATP", "تخزين المعلومات الوراثية", "تصنيع البروتين", "تكوين الغشاء الخلوي")
+        else listOf("ATP production", "Genetic information storage", "Protein synthesis", "Cell membrane formation")
+    ScreenColumn {
+        Text(label("اختبار سريع · Biology", "Quick test · Biology", arabic), color = Aqua, fontSize = 13.sp)
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("السؤال 1 من 5", "Question 1 of 5", arabic), color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            Text(label("ما الوظيفة الأساسية للميتوكوندريا؟", "What is the main function of mitochondria?", arabic),
+                color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        options.forEachIndexed { index, option ->
+            GlassPanel(Modifier.fillMaxWidth().clickable(enabled = !checked) { select(index) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = answer == index, onClick = { if (!checked) select(index) },
+                        colors = RadioButtonDefaults.colors(selectedColor = Aqua, unselectedColor = Muted))
+                    Text(option, color = White, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        if (checked) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                val correct = answer == 0
+                Text(if (correct) label("إجابة صحيحة! ممتاز", "Correct! Great job", arabic)
+                    else label("الإجابة الصحيحة: إنتاج الطاقة ATP", "Correct answer: ATP production", arabic),
+                    color = if (correct) Mint else Aqua, fontWeight = FontWeight.Bold)
+                Text(label("الميتوكوندريا هي الموقع الرئيسي لإنتاج ATP عبر التنفس الخلوي.", "Mitochondria are the main site of ATP production through cellular respiration.", arabic),
+                    color = Muted, fontSize = 13.sp)
+            }
+            Button(onClick = reset, modifier = Modifier.fillMaxWidth()) {
+                Text(label("جرّب مرة أخرى", "Try again", arabic))
+            }
+        } else {
+            Button(onClick = check, enabled = answer >= 0, modifier = Modifier.fillMaxWidth()) {
+                Text(label("تأكيد الإجابة", "Check answer", arabic))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlannerScreen(arabic: Boolean, completed: Set<Int>, onToggle: (Int, Boolean) -> Unit) {
+    val tasks = if (arabic) listOf("مراجعة محاضرة Anatomy", "حل 20 سؤال Physiology", "مراجعة Flashcards", "قراءة ملخص Biochemistry")
+        else listOf("Review Anatomy lecture", "Solve 20 Physiology questions", "Review flashcards", "Read Biochemistry summary")
+    ScreenColumn {
+        Text(label("خطة اليوم", "Today's plan", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text("${completed.size} / ${tasks.size}", color = Aqua, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(label("مهام مكتملة", "Tasks completed", arabic), color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            LinearProgressIndicator(progress = { completed.size / tasks.size.toFloat() },
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape), color = Aqua,
+                trackColor = Color.White.copy(.1f))
+        }
+        tasks.forEachIndexed { index, task ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = index in completed, onCheckedChange = { onToggle(index, it) },
+                        colors = CheckboxDefaults.colors(checkedColor = Aqua, uncheckedColor = Muted))
+                    Text(task, color = White, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Text(label("يمكنك تعديل خطتك وإضافة مهام لاحقاً.", "Plan editing and custom tasks will be expanded in a later update.", arabic),
+            color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
+                         sent: Boolean, onSend: () -> Unit) {
+    ScreenColumn {
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(label("اسأل محاضرتك", "Ask your lecture", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(label("ارفع ملفك الدراسي ثم اسأل عنه. ربط قراءة الملفات والإجابات بالذكاء الاصطناعي ما زال ضمن التطوير.", "Upload a study file and ask questions about it. File parsing and grounded AI answers are still under development.", arabic),
+                color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.CloudUpload, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار ملف PDF (قريباً)", "Choose PDF (coming soon)", arabic))
+            }
+        }
+        OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(label("اكتب سؤالك هنا...", "Type your question...", arabic), color = Muted) },
+            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f)))
+        Button(onClick = onSend, enabled = value.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Send, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("إرسال السؤال", "Send question", arabic))
+        }
+        if (sent) GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("تم تسجيل سؤالك في واجهة التجربة.", "Your question was captured in this prototype.", arabic),
+                color = Aqua, fontWeight = FontWeight.Bold)
+            Text(label("لن نعرض إجابة مولّدة قبل ربط محرك الذكاء الاصطناعي ومصدر المحاضرة، حتى لا نعطيك معلومة غير موثقة.", "We won't fabricate an AI answer before connecting the AI engine and lecture source.", arabic),
+                color = Muted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun TutorScreen(arabic: Boolean) {
+    ScreenColumn {
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.height(10.dp))
+            Text("Mozakra Intelligence", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(label("مركز مساعدك الدراسي: شرح، تلخيص، أسئلة، وخطط مراجعة.", "Your study hub for explanations, summaries, questions and revision plans.", arabic),
+                color = Muted, fontSize = 13.sp)
+        }
+        listOf(
+            Triple(label("اشرح لي موضوعاً", "Explain a topic", arabic), Icons.Rounded.Psychology, label("شرح مبسط ومتدرج", "Step-by-step explanation", arabic)),
+            Triple(label("أنشئ اختباراً", "Create a test", arabic), Icons.Rounded.Quiz, label("أسئلة حسب المستوى", "Level-based questions", arabic)),
+            Triple(label("لخّص محاضرة", "Summarize a lecture", arabic), Icons.Rounded.Description, label("ملخص منظم ونقاط مهمة", "Structured summary and key points", arabic)),
+            Triple(label("قارن محاضرتين", "Compare lectures", arabic), Icons.Rounded.CompareArrows, label("اكتشف أوجه التشابه والاختلاف", "Find similarities and differences", arabic))
+        ).forEach { (title, icon, subtitle) ->
+            GlassPanel(Modifier.fillMaxWidth().clickable { }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = Aqua)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(title, color = White, fontWeight = FontWeight.SemiBold)
+                        Text(subtitle, color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Text(label("ملاحظة: محرك الذكاء الاصطناعي والربط بالحسابات والسحابة لم يتم توصيلهم بعد.", "Note: the AI engine, accounts and cloud sync are not connected yet.", arabic),
+            color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun GroupsScreen(arabic: Boolean) {
+    ScreenColumn {
+        Text(label("مجتمع المذاكرة", "Study community", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Groups, null, tint = Mint, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(label("ذاكروا مع بعض", "Learn together", arabic), color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Text(label("مجموعات حسب المادة، مشاركة الملخصات، تحديات أسبوعية ولوحة إنجازات.", "Subject groups, shared notes, weekly challenges and leaderboards.", arabic),
+                color = Muted, fontSize = 13.sp)
+        }
+        listOf(
+            label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
+            label("مجموعة Anatomy", "Anatomy group", arabic),
+            label("مجموعة Foundation", "Foundation group", arabic)
+        ).forEach { item ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item, color = White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(onClick = {}) { Text(label("قريباً", "Soon", arabic), color = Ice) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
+                           setArabic: (Boolean) -> Unit, openProfile: () -> Unit) {
+    ScreenColumn(modifier) {
+        Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Person, null, tint = Aqua)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label("الحساب الشخصي", "Personal account", arabic), color = White, fontWeight = FontWeight.SemiBold)
+                    Text(label("إدارة بياناتك وملفك", "Manage your profile", arabic), color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Language, null, tint = Aqua)
+                Spacer(Modifier.width(12.dp))
+                Text(label("لغة التطبيق", "App language", arabic), color = White, modifier = Modifier.weight(1f))
+                Text(if (arabic) "العربية" else "English", color = Ice)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(selected = arabic, onClick = { setArabic(true) }, label = { Text("العربية") })
+                FilterChip(selected = !arabic, onClick = { setArabic(false) }, label = { Text("English") })
+            }
+        }
+        listOf(
+            label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
+            label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
+            label("الخصوصية والأمان", "Privacy and security", arabic),
+            label("المساعدة والدعم", "Help and support", arabic)
+        ).forEach { item ->
+            GlassPanel(Modifier.fillMaxWidth().clickable { }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item, color = White, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+                }
+            }
+        }
+        Text("Mozakra · Native Android · 0.2.0", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ProfileScreen(arabic: Boolean) {
+    ScreenColumn {
+        Box(Modifier.size(78.dp).clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.4f)))),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Person, null, tint = White, modifier = Modifier.size(38.dp))
+        }
+        Text(label("حسابك في Mozakra", "Your Mozakra account", arabic),
+            color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("تسجيل الدخول والحسابات", "Sign-in and accounts", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(label("واجهة الحساب جاهزة للتطوير، وسيتم توصيل تسجيل الدخول والمزامنة الآمنة في مرحلة الخدمات الخلفية.", "The account interface is prepared; secure sign-in and sync will be connected in the backend phase.", arabic),
+                color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                Text(label("تسجيل الدخول (قريباً)", "Sign in (coming soon)", arabic), color = Ice)
+            }
         }
     }
 }
