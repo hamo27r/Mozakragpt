@@ -2,6 +2,7 @@ package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
+import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
 
