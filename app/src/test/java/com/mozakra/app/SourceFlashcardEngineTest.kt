@@ -23,7 +23,7 @@ class SourceFlashcardEngineTest {
 
         assertTrue(cards.isNotEmpty())
         assertTrue(cards.first().front.contains("_____"))
-        assertTrue(cards.first().back.contains("صفحة 8"))
+        assertTrue(cards.first().back.contains("page 8"))
     }
 
     @Test
