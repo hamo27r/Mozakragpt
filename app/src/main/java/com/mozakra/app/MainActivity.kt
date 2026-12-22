@@ -1,6 +1,7 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.LocalGlassIntensity
 
 import android.os.Bundle
 import android.content.Context
