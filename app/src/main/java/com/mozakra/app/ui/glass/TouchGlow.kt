@@ -2,11 +2,14 @@ package com.mozakra.app.ui.glass
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -17,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -30,7 +34,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun Modifier.touchGlow(shape: Shape): Modifier {
     val glowProgress = remember { Animatable(0f) }
-    val touchPosition = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    var touchPosition by remember { mutableStateOf(Offset.Zero) }
 
     val drawing = Modifier.drawWithContent {
         drawContent()
@@ -47,8 +52,8 @@ fun Modifier.touchGlow(shape: Shape): Modifier {
                     0.48f to Color.White.copy(alpha = 0.075f * intensity),
                     1f to Color.Transparent,
                     center = Offset(
-                        touchPosition.value.x.coerceIn(0f, size.width),
-                        touchPosition.value.y.coerceIn(0f, size.height)
+                        touchPosition.x.coerceIn(0f, size.width),
+                        touchPosition.y.coerceIn(0f, size.height)
                     ),
                     radius = radius
                 ),
@@ -57,14 +62,14 @@ fun Modifier.touchGlow(shape: Shape): Modifier {
         }
     }
 
-    val tracking = Modifier.pointerInput(glowProgress, touchPosition) {
+    val tracking = Modifier.pointerInput(glowProgress, scope) {
         awaitEachGesture {
             val down = awaitFirstDown(
                 requireUnconsumed = false,
                 pass = PointerEventPass.Initial
             )
-            touchPosition.snapTo(down.position)
-            val brighten = launch {
+            touchPosition = down.position
+            var brighten: Job? = scope.launch {
                 glowProgress.animateTo(
                     1f,
                     spring(dampingRatio = 0.72f, stiffness = 420f)
@@ -75,14 +80,17 @@ fun Modifier.touchGlow(shape: Shape): Modifier {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
-                    touchPosition.snapTo(change.position)
+                    touchPosition = change.position
                 }
             } finally {
-                brighten.cancel()
-                glowProgress.animateTo(
-                    0f,
-                    spring(dampingRatio = 0.82f, stiffness = 260f)
-                )
+                brighten?.cancel()
+                brighten = null
+                scope.launch {
+                    glowProgress.animateTo(
+                        0f,
+                        spring(dampingRatio = 0.82f, stiffness = 260f)
+                    )
+                }
             }
         }
     }
