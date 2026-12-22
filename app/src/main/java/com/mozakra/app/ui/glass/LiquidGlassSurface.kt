@@ -55,6 +55,7 @@ fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(28.dp),
     contentPadding: Dp = 18.dp,
+    dockMaterial: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val intensity = LocalGlassIntensity.current.coerceIn(0.5f, 1.5f)
@@ -67,10 +68,13 @@ fun LiquidGlassSurface(
             effects = {
                 // Saturation and a light frost precede the rounded-edge lens refraction.
                 colorControls(saturation = 1.5f)
-                blur((5f * intensity).dp.toPx())
+                val blurDp = if (dockMaterial) 2f else 5f
+                val lensHeightDp = 24f
+                val lensAmountDp = if (dockMaterial) 24f else 34f
+                blur((blurDp * intensity).dp.toPx())
                 lens(
-                    refractionHeight = (24f * intensity).dp.toPx(),
-                    refractionAmount = (34f * intensity).dp.toPx(),
+                    refractionHeight = (lensHeightDp * intensity).dp.toPx(),
+                    refractionAmount = (lensAmountDp * intensity).dp.toPx(),
                     depthEffect = true,
                     chromaticAberrationAmount = 0f
                 )
@@ -79,19 +83,22 @@ fun LiquidGlassSurface(
                 Highlight(
                     width = (0.5f * intensity).dp,
                     blurRadius = (0.25f * intensity).dp,
-                    alpha = (0.7f * intensity).coerceIn(0f, 1f),
+                    alpha = (if (dockMaterial) 1f else 0.7f) * intensity.coerceIn(0f, 1f),
                     style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = if (dockMaterial) 0.5f else 0.75f),
                         angle = lightAngle(),
                         falloff = 1f,
-                        shade = Color(0xFFB8D9F4)
+                        shade = if (dockMaterial) null else Color(0xFFB8D9F4)
                     )
                 )
             },
             shadow = { Shadow.Default },
-            onDrawSurface = { drawRect(Color(0x23F2F2F7)) }
+            onDrawSurface = {
+                drawRect(if (dockMaterial) Color(0x47121212) else Color(0x23F2F2F7))
+            }
         )
     } else {
-        Modifier.background(Color(0x4DF2F2F7))
+        Modifier.background(if (dockMaterial) Color(0x47121212) else Color(0x4DF2F2F7))
     }
 
     Box(
