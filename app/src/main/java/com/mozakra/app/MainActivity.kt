@@ -2078,7 +2078,7 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
                 Text(label("بطاقات إكمال جملة من النص المستخرج، مع رقم الصفحة في الإجابة.", "Cloze cards generated from extracted text, with the source page in each answer.", arabic),
                     color = Muted, fontSize = 12.sp)
                 Button(onClick = {
-                    val generated = SourceFlashcardEngine.generate(sourceText)
+                    val generated = SourceFlashcardEngine.generate(sourceText, arabic = arabic)
                     val existing = cards.map { normalizeStudyText(it.front) }.toSet()
                     val additions = generated.filter { normalizeStudyText(it.front) !in existing }
                         .map { UserFlashcard(it.front, it.back) }
