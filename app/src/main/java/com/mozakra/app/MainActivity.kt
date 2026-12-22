@@ -95,6 +95,8 @@ private fun MozakraApp() {
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             pdfText = ""
+            pdfAnswer = ""
+            chatSent = false
             pdfError = null
             pdfLoading = true
             // Keep access to the chosen document after the picker closes or the app restarts.
@@ -190,7 +192,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
                             }
-                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { pdfAnswer = if (pdfText.isNotBlank()) searchPdfPassages(pdfText, chatText) else "اختار ملف PDF وانتظر انتهاء قراءته أولًا."; chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer) { pdfPicker.launch(arrayOf("application/pdf")) }
+                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it; chatSent = false; pdfAnswer = "" }, chatSent, { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic)
                             "groups" -> GroupsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
@@ -671,7 +673,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             placeholder = { Text(label("اكتب سؤالك هنا...", "Type your question...", arabic), color = Muted) },
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
                 focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f)))
-        Button(onClick = onSend, enabled = value.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onSend, enabled = value.isNotBlank() && pdfText.isNotBlank() && !pdfLoading, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Send, null)
             Spacer(Modifier.width(8.dp))
             Text(label("إرسال السؤال", "Send question", arabic))
