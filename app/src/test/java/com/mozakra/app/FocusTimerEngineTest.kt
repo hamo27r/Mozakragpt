@@ -29,7 +29,7 @@ class FocusTimerEngineTest {
 
     @Test
     fun remainingTimeIsClampedToConfiguredSessionLength() {
-        assertEquals(1_500, FocusTimerEngine.remainingSeconds(20_000L, 0L, 1_500))
+        assertEquals(1_500, FocusTimerEngine.remainingSeconds(2_000_000L, 0L, 1_500))
     }
 
     @Test
