@@ -2094,11 +2094,19 @@ private fun FocusTimerScreen(arabic: Boolean) {
             Button(
                 onClick = {
                     if (isRunning) {
-                        remainingSeconds = ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L)
-                            .coerceIn(0L, selectedMinutes * 60L).toInt()
-                        isRunning = false
-                        endAtMillis = 0L
-                        persistTimer()
+                        when (val pauseResult = FocusTimerEngine.pause(
+                            endAtMillis = endAtMillis,
+                            nowMillis = System.currentTimeMillis(),
+                            maximumSeconds = selectedMinutes * 60
+                        )) {
+                            FocusTimerEngine.PauseResult.Completed -> finishSession()
+                            is FocusTimerEngine.PauseResult.Paused -> {
+                                remainingSeconds = pauseResult.remainingSeconds
+                                isRunning = false
+                                endAtMillis = 0L
+                                persistTimer()
+                            }
+                        }
                     } else {
                         endAtMillis = System.currentTimeMillis() + remainingSeconds * 1000L
                         isRunning = true
