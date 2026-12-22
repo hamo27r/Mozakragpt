@@ -40,6 +40,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -491,7 +497,15 @@ private fun MozakraApp() {
                                 }
                             }
                         }
-                        when (route) {
+                        AnimatedContent(
+                            targetState = route,
+                            transitionSpec = {
+                                (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 }) togetherWith
+                                    (fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { -it / 16 })
+                            },
+                            label = "exhale-page-transition"
+                        ) { destination ->
+                        when (destination) {
                             "home" -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                             "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
                             "progress" -> ProgressScreen(
@@ -663,6 +677,7 @@ private fun MozakraApp() {
                             "mycards" -> MyFlashcardsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
+                        }
                         }
                     }
                 }
