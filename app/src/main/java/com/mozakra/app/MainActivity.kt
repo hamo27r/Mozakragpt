@@ -89,6 +89,15 @@ private val White = Color(0xFFF5F8FF)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
+private fun recordStudyActivity(context: Context) {
+    val prefs = context.getSharedPreferences("study_community", Context.MODE_PRIVATE)
+    val today = java.time.LocalDate.now().toEpochDay()
+    val existing = prefs.getStringSet("activity_days", emptySet())
+        ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
+    val updated = StudyActivityTracker.recordDay(existing, today)
+    prefs.edit().putStringSet("activity_days", updated.map { it.toString() }.toSet()).apply()
+}
+
 private data class PdfReadResult(
     val text: String,
     val ocrUnavailable: Boolean
@@ -593,6 +602,7 @@ private fun MozakraApp() {
                                 { showFlashAnswer = !showFlashAnswer },
                                 { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false },
                                 { intervalMillis ->
+                                    recordStudyActivity(context)
                                     val dueAt = System.currentTimeMillis() + intervalMillis
                                     reviewPrefs.edit().putLong("due_$flashIndex", dueAt).apply()
                                     flashDueTimes = flashDueTimes + (flashIndex to dueAt)
@@ -638,6 +648,7 @@ private fun MozakraApp() {
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
+                                        recordStudyActivity(context)
                                         val questionId = quizOrder[quizIndex]
                                         quizAttempts += 1
                                         if (quizAnswer == activeQuizQuestions[questionId].correctIndex) {
@@ -695,6 +706,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
                                 onToggle = { task, checked ->
+                                    if (checked) recordStudyActivity(context)
                                     completedTasks = if (checked) completedTasks + task else completedTasks - task
                                     plannerPrefs.edit().putStringSet("completed", completedTasks).apply()
                                 },
@@ -728,7 +740,7 @@ private fun MozakraApp() {
                                 arabic, chatText,
                                 { chatText = it; chatSent = false; pdfAnswer = "" },
                                 chatSent,
-                                { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
+                                { recordStudyActivity(context); pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
                                 pdfSummary,
                                 { pdfSummary = buildLocalPdfSummary(pdfText) },
@@ -2067,6 +2079,7 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
                 ).forEach { (rating, grade, tint) ->
                     OutlinedButton(
                         onClick = {
+                            recordStudyActivity(context)
                             val updated = cards.toMutableList()
                             val schedule = SpacedRepetition.schedule(
                                 rating = grade,
@@ -2529,6 +2542,7 @@ private fun NotesScreen(arabic: Boolean) {
             array.put(JSONObject().put("title", note.title).put("body", note.body))
         }
         prefs.edit().putString("notes", array.toString()).apply()
+        if (updated.size > notes.size) recordStudyActivity(context)
         notes = updated
     }
 
