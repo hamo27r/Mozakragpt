@@ -4,3 +4,10 @@ Copyright 2025 Kyant0.
 Licensed under the Apache License, Version 2.0.
 The source files have been relocated into the Mozakragpt package namespace.
 The complete license is available as Apache-2.0.txt in this directory.
+
+Liquid Glass components adapted from Exhale (a fork of Convx).
+Source: https://github.com/ozyern/exhale
+Copyright 2026 Convx contributors and Exhale contributors.
+Licensed under the GNU General Public License v3.0 (GPL-3.0).
+The adapted SpecularRim.kt component is identified in its source header.
+The complete GPL-3.0 license is available as GPL-3.0.txt in this directory.
