@@ -296,6 +296,7 @@ private fun MozakraApp() {
     var quizCorrect by remember { mutableIntStateOf(quizStatsPrefs.getInt("correct", 0)) }
     var quizAnswer by remember { mutableIntStateOf(-1) }
     var quizChecked by remember { mutableStateOf(false) }
+    var quizIndex by remember { mutableIntStateOf(0) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
     var pdfAnswer by remember { mutableStateOf("") }\n    var pdfSummary by remember { mutableStateOf("") }
@@ -407,12 +408,12 @@ private fun MozakraApp() {
                                     showFlashAnswer = false
                                 }
                             )
-                            "quiz" -> QuizScreen(arabic, quizAnswer, quizChecked,
+                            "quiz" -> QuizScreen(arabic, quizIndex, quizAnswer, quizChecked,
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
                                         quizAttempts += 1
-                                        if (quizAnswer == 0) quizCorrect += 1
+                                        if (quizAnswer == quizQuestions[quizIndex].correctIndex) quizCorrect += 1
                                         quizStatsPrefs.edit()
                                             .putInt("attempts", quizAttempts)
                                             .putInt("correct", quizCorrect)
@@ -420,7 +421,11 @@ private fun MozakraApp() {
                                     }
                                     quizChecked = true
                                 },
-                                { quizAnswer = -1; quizChecked = false })
+                                {
+                                    quizIndex = (quizIndex + 1) % quizQuestions.size
+                                    quizAnswer = -1
+                                    quizChecked = false
+                                })
                             "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
                                 plannerPrefs.edit().putBoolean("task_$index", checked).apply()
@@ -855,17 +860,79 @@ private fun FlashcardsScreen(
     }
 }
 
+private data class QuizQuestion(
+    val questionArabic: String,
+    val questionEnglish: String,
+    val optionsArabic: List<String>,
+    val optionsEnglish: List<String>,
+    val correctIndex: Int,
+    val explanationArabic: String,
+    val explanationEnglish: String
+)
+
+private val quizQuestions = listOf(
+    QuizQuestion(
+        "ما الوظيفة الأساسية للميتوكوندريا؟", "What is the main function of mitochondria?",
+        listOf("إنتاج الطاقة ATP", "تخزين المعلومات الوراثية", "تصنيع البروتين", "تكوين الغشاء الخلوي"),
+        listOf("ATP production", "Genetic information storage", "Protein synthesis", "Cell membrane formation"),
+        0, "الميتوكوندريا هي الموقع الرئيسي لإنتاج ATP عبر التنفس الخلوي.",
+        "Mitochondria are a major site of ATP production through cellular respiration."
+    ),
+    QuizQuestion(
+        "أي عضية مسؤولة عن تصنيع البروتين؟", "Which organelle is responsible for protein synthesis?",
+        listOf("الريبوسومات", "جهاز جولجي", "الليسوسومات", "الميتوكوندريا"),
+        listOf("Ribosomes", "Golgi apparatus", "Lysosomes", "Mitochondria"),
+        0, "الريبوسومات تترجم mRNA لتكوين سلاسل عديد الببتيد.",
+        "Ribosomes translate mRNA to build polypeptide chains."
+    ),
+    QuizQuestion(
+        "ما الوحدة الوظيفية الأساسية للكلية؟", "What is the functional unit of the kidney?",
+        listOf("النفرون", "الحويصلة الهوائية", "العصبون", "الفصيص الكبدي"),
+        listOf("Nephron", "Alveolus", "Neuron", "Hepatic lobule"),
+        0, "النفرون هو الوحدة التي تقوم بترشيح الدم وتكوين البول.",
+        "The nephron filters blood and forms urine."
+    ),
+    QuizQuestion(
+        "أي نوع من الروابط يصل الأحماض الأمينية؟", "Which bond links amino acids?",
+        listOf("رابطة ببتيدية", "رابطة هيدروجينية", "رابطة أيونية", "رابطة جليكوسيدية"),
+        listOf("Peptide bond", "Hydrogen bond", "Ionic bond", "Glycosidic bond"),
+        0, "الرابطة الببتيدية تتكون بين مجموعة الكربوكسيل ومجموعة الأمين.",
+        "A peptide bond forms between the carboxyl and amino groups."
+    ),
+    QuizQuestion(
+        "أي خلايا تكوّن الميالين في الجهاز العصبي المركزي؟", "Which cells form myelin in the CNS?",
+        listOf("الخلايا قليلة التغصن", "خلايا شوان", "الخلايا النجمية", "الخلايا الدبقية الصغيرة"),
+        listOf("Oligodendrocytes", "Schwann cells", "Astrocytes", "Microglia"),
+        0, "الخلايا قليلة التغصن تكوّن الميالين في الجهاز العصبي المركزي، وخلايا شوان في الطرفي.",
+        "Oligodendrocytes form myelin in the CNS; Schwann cells do so in the PNS."
+    )
+)
+
 @Composable
-private fun QuizScreen(arabic: Boolean, answer: Int, checked: Boolean,
-                       select: (Int) -> Unit, check: () -> Unit, reset: () -> Unit) {
-    val options = if (arabic) listOf("إنتاج الطاقة ATP", "تخزين المعلومات الوراثية", "تصنيع البروتين", "تكوين الغشاء الخلوي")
-        else listOf("ATP production", "Genetic information storage", "Protein synthesis", "Cell membrane formation")
+private fun QuizScreen(
+    arabic: Boolean,
+    questionIndex: Int,
+    answer: Int,
+    checked: Boolean,
+    select: (Int) -> Unit,
+    check: () -> Unit,
+    next: () -> Unit
+) {
+    val question = quizQuestions[questionIndex]
+    val options = if (arabic) question.optionsArabic else question.optionsEnglish
+    val correct = answer == question.correctIndex
     ScreenColumn {
         Text(label("اختبار سريع · Biology", "Quick test · Biology", arabic), color = Aqua, fontSize = 13.sp)
+        Text(label("السؤال ${questionIndex + 1} من ${quizQuestions.size}", "Question ${questionIndex + 1} of ${quizQuestions.size}", arabic),
+            color = Muted, fontSize = 12.sp)
+        LinearProgressIndicator(
+            progress = { (questionIndex + if (checked) 1 else 0).toFloat() / quizQuestions.size },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+            color = Aqua, trackColor = Color.White.copy(.1f)
+        )
         GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("السؤال 1 من 5", "Question 1 of 5", arabic), color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(12.dp))
-            Text(label("ما الوظيفة الأساسية للميتوكوندريا؟", "What is the main function of mitochondria?", arabic),
+            Spacer(Modifier.height(8.dp))
+            Text(if (arabic) question.questionArabic else question.questionEnglish,
                 color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         options.forEachIndexed { index, option ->
@@ -879,15 +946,20 @@ private fun QuizScreen(arabic: Boolean, answer: Int, checked: Boolean,
         }
         if (checked) {
             GlassPanel(Modifier.fillMaxWidth()) {
-                val correct = answer == 0
-                Text(if (correct) label("إجابة صحيحة! ممتاز", "Correct! Great job", arabic)
-                    else label("الإجابة الصحيحة: إنتاج الطاقة ATP", "Correct answer: ATP production", arabic),
-                    color = if (correct) Mint else Aqua, fontWeight = FontWeight.Bold)
-                Text(label("الميتوكوندريا هي الموقع الرئيسي لإنتاج ATP عبر التنفس الخلوي.", "Mitochondria are the main site of ATP production through cellular respiration.", arabic),
+                Text(
+                    if (correct) label("إجابة صحيحة! ممتاز", "Correct! Great job", arabic)
+                    else label("الإجابة الصحيحة: ${options[question.correctIndex]}", "Correct answer: ${options[question.correctIndex]}", arabic),
+                    color = if (correct) Mint else Aqua, fontWeight = FontWeight.Bold
+                )
+                Text(if (arabic) question.explanationArabic else question.explanationEnglish,
                     color = Muted, fontSize = 13.sp)
             }
-            Button(onClick = reset, modifier = Modifier.fillMaxWidth()) {
-                Text(label("جرّب مرة أخرى", "Try again", arabic))
+            Button(onClick = next, modifier = Modifier.fillMaxWidth()) {
+                Text(label(
+                    if (questionIndex == quizQuestions.lastIndex) "ابدأ الاختبار من جديد" else "السؤال التالي",
+                    if (questionIndex == quizQuestions.lastIndex) "Restart quiz" else "Next question",
+                    arabic
+                ))
             }
         } else {
             Button(onClick = check, enabled = answer >= 0, modifier = Modifier.fillMaxWidth()) {
