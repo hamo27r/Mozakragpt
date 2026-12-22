@@ -2474,11 +2474,84 @@ private fun NotesScreen(arabic: Boolean) {
 }
 
 @Composable
+private fun AcademicProfileSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("academic_profile", Context.MODE_PRIVATE) }
+    var university by remember { mutableStateOf(prefs.getString("university", "").orEmpty()) }
+    var faculty by remember { mutableStateOf(prefs.getString("faculty", "").orEmpty()) }
+    var program by remember { mutableStateOf(prefs.getString("program", "").orEmpty()) }
+    var academicYear by remember { mutableStateOf(prefs.getString("year", "").orEmpty()) }
+    var semester by remember { mutableStateOf(prefs.getString("semester", "").orEmpty()) }
+    var module by remember { mutableStateOf(prefs.getString("module", "").orEmpty()) }
+    var subject by remember { mutableStateOf(prefs.getString("subject", "").orEmpty()) }
+    var saved by remember { mutableStateOf(false) }
+
+    fun field(value: String, update: (String) -> Unit, ar: String, en: String) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { update(it); saved = false },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(label(ar, en, arabic)) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = White, unfocusedTextColor = White,
+                focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
+            )
+        )
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.School, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(label("بياناتك الدراسية", "Academic profile", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("تُحفظ على هذا الجهاز وتساعدك على تنظيم موادك.", "Saved on this device to organize your study context.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            }
+        }
+        field(university, { university = it }, "الجامعة", "University")
+        field(faculty, { faculty = it }, "الكلية", "Faculty")
+        field(program, { program = it }, "البرنامج أو التخصص", "Program or major")
+        field(academicYear, { academicYear = it }, "السنة الدراسية", "Academic year")
+        field(semester, { semester = it }, "الفصل الدراسي", "Semester")
+        field(module, { module = it }, "الموديل أو المرحلة", "Module or block")
+        field(subject, { subject = it }, "المادة الحالية", "Current subject")
+        Button(
+            onClick = {
+                prefs.edit()
+                    .putString("university", university.trim())
+                    .putString("faculty", faculty.trim())
+                    .putString("program", program.trim())
+                    .putString("year", academicYear.trim())
+                    .putString("semester", semester.trim())
+                    .putString("module", module.trim())
+                    .putString("subject", subject.trim())
+                    .apply()
+                saved = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Save, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("حفظ البيانات الدراسية", "Save academic profile", arabic))
+        }
+        if (saved) {
+            Text(label("تم الحفظ على هذا الجهاز.", "Saved on this device.", arabic),
+                color = Mint, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
                            setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        AcademicProfileSettings(arabic)
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Person, null, tint = Aqua)
