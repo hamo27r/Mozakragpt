@@ -68,9 +68,9 @@ fun LiquidGlassSurface(
             effects = {
                 // Saturation and a light frost precede the rounded-edge lens refraction.
                 colorControls(saturation = 1.5f)
-                val blurDp = if (dockMaterial) 2f else 5f
-                val lensHeightDp = 24f
-                val lensAmountDp = if (dockMaterial) 24f else 34f
+                val blurDp = if (dockMaterial) 1.2f else 5f
+                val lensHeightDp = if (dockMaterial) 14.4f else 24f
+                val lensAmountDp = if (dockMaterial) 14.4f else 34f
                 blur((blurDp * intensity).dp.toPx())
                 lens(
                     refractionHeight = (lensHeightDp * intensity).dp.toPx(),
