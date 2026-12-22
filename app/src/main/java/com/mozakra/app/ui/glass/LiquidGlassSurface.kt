@@ -169,16 +169,24 @@ private fun Modifier.exhaleSpecularRim(
     onDrawWithContent {
         drawContent()
         clipPath(edge) {
+            // Build the bevel from two soft, nested light catches rather than a single outline.
+            // This follows the same optical principle as Exhale's multi-step specular rim.
             drawPath(
                 path = edge,
                 brush = light,
-                alpha = (0.72f * intensity).coerceIn(0f, 1f),
-                style = Stroke(width = 0.9.dp.toPx())
+                alpha = (0.58f * intensity).coerceIn(0f, 1f),
+                style = Stroke(width = 0.8.dp.toPx())
             )
             drawPath(
                 path = edge,
-                color = Color.White.copy(alpha = 0.08f * intensity),
-                style = Stroke(width = 2.2.dp.toPx())
+                brush = light,
+                alpha = (0.16f * intensity).coerceIn(0f, 0.3f),
+                style = Stroke(width = 2.0.dp.toPx())
+            )
+            drawPath(
+                path = edge,
+                color = Color.White.copy(alpha = 0.035f * intensity),
+                style = Stroke(width = 3.2.dp.toPx())
             )
         }
     }
