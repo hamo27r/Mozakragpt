@@ -2138,6 +2138,18 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 }
             }
         }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("تراخيص ومصادر مفتوحة", "Open-source licenses", arabic),
+                color = White, fontWeight = FontWeight.SemiBold)
+            Text(
+                label(
+                    "تتضمن واجهة الزجاج مكونات مقتبسة ومعدلة من Exhale / Convx بترخيص GNU GPL-3.0، إلى جانب مكتبة Backdrop بترخيص Apache-2.0. نصوص التراخيص وإشعارات النسب موجودة ضمن ملفات التطبيق.",
+                    "The glass UI includes adapted components from Exhale / Convx under GNU GPL-3.0, alongside Backdrop under Apache-2.0. License texts and attribution notices are bundled with the app.",
+                    arabic
+                ),
+                color = Muted, fontSize = 12.sp
+            )
+        }
         Text("Mozakra · Native Android · 0.2.0", color = Muted, fontSize = 11.sp)
     }
 }
