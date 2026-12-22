@@ -1260,8 +1260,8 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("راجع البطاقات", "Review flashcards", arabic), Icons.Rounded.Style, "flashcards"),
             Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner"),
             Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes"),
-            Triple(label("مؤقت التركيز", "Focus timer", arabic), Icons.Rounded.Timer, "focus")
-,            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards")
+            Triple(label("مؤقت التركيز", "Focus timer", arabic), Icons.Rounded.Timer, "focus"),
+            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
