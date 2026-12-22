@@ -558,8 +558,13 @@ private fun MozakraApp() {
                         AnimatedContent(
                             targetState = route,
                             transitionSpec = {
-                                (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 }) togetherWith
-                                    (fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { -it / 16 })
+                                if (initialState in setOf("home", "library", "progress", "settings") &&
+                                    targetState in setOf("home", "library", "progress", "settings")) {
+                                    androidx.compose.animation.EnterTransition.None togetherWith
+                                        androidx.compose.animation.ExitTransition.None
+                                } else {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                }
                             },
                             label = "exhale-page-transition"
                         ) { destination ->
