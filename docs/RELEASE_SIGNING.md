@@ -40,4 +40,4 @@ After securely adding these repository Actions secrets, run **Actions → Signed
 
 The workflow decodes the keystore only into the ephemeral GitHub runner's temporary directory, passes the credentials to Gradle as environment variables, runs release unit tests and lint, builds the signed APK, and uploads it as a 14-day artifact. It does not print or commit the keystore or passwords.
 
-Do not run the release workflow until the owner has confirmed the keystore is the same certificate intended for future in-place updates. The workflow does not change `versionCode); increment it in the app before each release.
+Do not run the release workflow until the owner has confirmed the keystore is the same certificate intended for future in-place updates. The workflow does not change `versionCode`; increment it in the app before each release.
