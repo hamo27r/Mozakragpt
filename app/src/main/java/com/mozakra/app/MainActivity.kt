@@ -1353,7 +1353,9 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                 val front = item.optString("front").trim()
                 val back = item.optString("back").trim()
-                if (front.isBlank() || back.isBlank()) null else UserFlashcard(front, back)
+                if (front.isBlank() || back.isBlank()) null else UserFlashcard(
+                    front, back, item.optLong("dueAt", 0L), item.optInt("intervalDays", 0)
+                )
             }
         }.getOrDefault(emptyList()))
     }
@@ -1368,7 +1370,8 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
     fun persist(updated: List<UserFlashcard>) {
         val array = JSONArray()
         updated.forEach { card ->
-            array.put(JSONObject().put("front", card.front).put("back", card.back))
+            array.put(JSONObject().put("front", card.front).put("back", card.back)
+                .put("dueAt", card.dueAt).put("intervalDays", card.intervalDays))
         }
         prefs.edit().putString("cards", array.toString()).apply()
         cards = updated
@@ -1399,6 +1402,9 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                     Column(Modifier.weight(1f)) {
                         Text("${cards.size}", color = Aqua, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         Text(label("بطاقة محفوظة", "Saved cards", arabic), color = Muted, fontSize = 12.sp)
+                        Text(label("${cards.count { it.dueAt <= System.currentTimeMillis() }} مستحقة للمراجعة",
+                            "${cards.count { it.dueAt <= System.currentTimeMillis() }} due for review", arabic),
+                            color = Mint, fontSize = 11.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("$reviewedCount", color = Mint, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -1406,7 +1412,12 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                     }
                 }
                 Button(
-                    onClick = { reviewMode = true; reviewIndex = 0; revealed = false },
+                    onClick = {
+                        cards = cards.sortedBy { it.dueAt }
+                        reviewMode = true
+                        reviewIndex = 0
+                        revealed = false
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Style, null)
@@ -1437,6 +1448,32 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                 Text(label(if (revealed) "إظهار السؤال" else "إظهار الإجابة",
                     if (revealed) "Show question" else "Show answer", arabic))
             }
+            Text(label("حدد مستوى تذكرك لتحديد موعد المراجعة القادمة",
+                "Rate your recall to schedule the next review", arabic), color = Muted, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    Triple(label("صعبة", "Again", arabic), 10L * 60L * 1000L, 0),
+                    Triple(label("جيدة", "Good", arabic), 24L * 60L * 60L * 1000L, 1),
+                    Triple(label("سهلة", "Easy", arabic), 3L * 24L * 60L * 60L * 1000L, 3)
+                ).forEach { (rating, delayMillis, days) ->
+                    OutlinedButton(
+                        onClick = {
+                            val updated = cards.toMutableList()
+                            updated[reviewIndex] = current.copy(
+                                dueAt = System.currentTimeMillis() + delayMillis,
+                                intervalDays = days
+                            )
+                            persist(updated)
+                            reviewedCount += 1
+                            prefs.edit().putInt("reviewed_count", reviewedCount).apply()
+                            reviewIndex = (reviewIndex + 1) % cards.size
+                            revealed = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                    ) { Text(rating, color = White, fontSize = 12.sp) }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
@@ -1445,15 +1482,13 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                     },
                     modifier = Modifier.weight(1f)
                 ) { Text(label("السابقة", "Previous", arabic), color = White) }
-                Button(
+                OutlinedButton(
                     onClick = {
-                        reviewedCount += 1
-                        prefs.edit().putInt("reviewed_count", reviewedCount).apply()
                         reviewIndex = (reviewIndex + 1) % cards.size
                         revealed = false
                     },
                     modifier = Modifier.weight(1f)
-                ) { Text(label("تمت المراجعة · التالية", "Reviewed · Next", arabic)) }
+                ) { Text(label("تخطي", "Skip", arabic), color = White) }
             }
             TextButton(onClick = { reviewMode = false; revealed = false },
                 modifier = Modifier.fillMaxWidth()) {
@@ -1764,7 +1799,12 @@ private fun GroupsScreen(arabic: Boolean) {
 
 private data class StudyNote(val title: String, val body: String)
 
-private data class UserFlashcard(val front: String, val back: String)
+private data class UserFlashcard(
+    val front: String,
+    val back: String,
+    val dueAt: Long = 0L,
+    val intervalDays: Int = 0
+)
 
 
 @Composable
