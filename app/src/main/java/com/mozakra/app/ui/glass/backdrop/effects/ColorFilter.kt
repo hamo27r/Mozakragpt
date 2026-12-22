@@ -9,7 +9,6 @@
  */
 package com.mozakra.app.ui.glass.backdrop.effects
 
-import android.os.Build
 
 import androidx.annotation.FloatRange
 import androidx.compose.ui.graphics.ColorFilter
