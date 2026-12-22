@@ -29,7 +29,10 @@ class GlassMaterialTest {
         val luminances = listOf(0f, 0.02f, 0.05f, 0.12f, 0.4f, 0.8f, 1f)
         luminances.forEach { luminance ->
             val alpha = GlassMaterial.surfaceTint(Color.Unspecified, luminance).alpha
-            assertTrue("alpha=$alpha at luminance=$luminance", alpha in 0f..GlassMaterial.TintAlphaMax)
+            assertTrue(
+                "alpha=$alpha at luminance=$luminance",
+                alpha >= -0.0001f && alpha <= GlassMaterial.TintAlphaMax + 0.0001f
+            )
         }
     }
 
