@@ -17,6 +17,8 @@ import android.content.Intent
 import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -394,6 +396,7 @@ private fun MozakraApp() {
                                         "planner" -> label("خطة المذاكرة", "Study plan", arabic)
                                         "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
                                         "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
+                                        "notes" -> label("ملاحظاتي", "My notes", arabic)
                                         "profile" -> label("حسابي", "My account", arabic)
                                         else -> "Mozakra"
                                     },
@@ -471,6 +474,7 @@ private fun MozakraApp() {
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
+                            "notes" -> NotesScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
@@ -1236,6 +1240,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("أنشئ اختبارًا", "Create a test", arabic), Icons.Rounded.Quiz, "quiz"),
             Triple(label("راجع البطاقات", "Review flashcards", arabic), Icons.Rounded.Style, "flashcards"),
             Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner")
+            ,Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.EditNote, "notes")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
@@ -1344,6 +1349,112 @@ private fun GroupsScreen(arabic: Boolean) {
                     Icon(Icons.Rounded.Send, null)
                     Spacer(Modifier.width(8.dp))
                     Text(label("مشاركة دعوة", "Share invite", arabic))
+                }
+            }
+        }
+    }
+}
+
+private data class StudyNote(val title: String, val body: String)
+
+@Composable
+private fun NotesScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("study_notes", Context.MODE_PRIVATE) }
+    var notes by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("notes", "[]"))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val body = item.optString("body").trim()
+                if (body.isBlank()) null else StudyNote(item.optString("title"), body)
+            }
+        }.getOrDefault(emptyList()))
+    }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+
+    fun persist(updated: List<StudyNote>) {
+        val array = JSONArray()
+        updated.forEach { note ->
+            array.put(JSONObject().put("title", note.title).put("body", note.body))
+        }
+        prefs.edit().putString("notes", array.toString()).apply()
+        notes = updated
+    }
+
+    ScreenColumn {
+        Text(label("ملاحظاتي الدراسية", "My study notes", arabic),
+            color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(label("ملاحظاتك محفوظة على هذا الجهاز فقط.", "Your notes are saved locally on this device only.", arabic),
+            color = Muted, fontSize = 13.sp)
+        GlassPanel(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(label("عنوان الملاحظة", "Note title", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted,
+                    cursorColor = Ice
+                )
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = body,
+                onValueChange = { body = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 4,
+                maxLines = 8,
+                label = { Text(label("اكتب أهم النقاط هنا...", "Write your key points here...", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted,
+                    cursorColor = Ice
+                )
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    val cleanBody = body.trim()
+                    val cleanTitle = title.trim().ifBlank { cleanBody.lineSequence().first().take(48) }
+                    persist(listOf(StudyNote(cleanTitle, cleanBody)) + notes)
+                    title = ""
+                    body = ""
+                },
+                enabled = body.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Save, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("حفظ الملاحظة", "Save note", arabic))
+            }
+        }
+        if (notes.isEmpty()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("لسه مفيش ملاحظات. اكتب أول ملخص أو نقطة مهمة هنا.",
+                    "No notes yet. Save your first summary or key point here.", arabic),
+                    color = Muted, fontSize = 14.sp)
+            }
+        } else {
+            Text(label("الملاحظات المحفوظة", "Saved notes", arabic),
+                color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            notes.forEachIndexed { index, note ->
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(note.title.ifBlank { label("بدون عنوان", "Untitled", arabic) },
+                            color = White, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        IconButton(onClick = { persist(notes.filterIndexed { i, _ -> i != index }) }) {
+                            Icon(Icons.Rounded.DeleteOutline,
+                                contentDescription = label("حذف", "Delete", arabic), tint = Muted)
+                        }
+                    }
+                    Text(note.body, color = Muted, fontSize = 14.sp)
                 }
             }
         }
