@@ -10,10 +10,10 @@ private val studyStopWords = setOf(
     "some", "such", "than", "they", "those", "through", "under", "very", "while",
     "within", "would", "من", "في", "على", "الى", "عن", "هو", "هي", "هذا", "هذه",
     "ذلك", "تلك", "التي", "الذي", "الذين", "اللاتي", "كما", "مع", "كان", "كانت",
-    "تكون", "يكون", "يكون", "بين", "بعد", "قبل", "خلال", "حيث", "عند", "منها",
+    "تكون", "يكون", "بين", "بعد", "قبل", "خلال", "حيث", "عند", "منها",
     "عليها", "يمكن", "هناك", "وهي", "وهو", "ان", "إن", "أن", "او", "أو", "ثم",
-    "قد", "كل", "لم", "لن", "لا", "ما", "هو", "هي"
-)
+    "قد", "كل", "لم", "لن", "لا", "ما"
+).map(::normalizeStudyText).toSet()
 
 /** Normalizes Arabic and Latin text consistently for local document search. */
 internal fun normalizeStudyText(value: String): String =
