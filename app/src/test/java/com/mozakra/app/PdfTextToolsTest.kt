@@ -64,4 +64,29 @@ class PdfTextToolsTest {
             buildLocalPdfSummary("[صفحة 1] short text")
         )
     }
+    @Test
+    fun sourceRetrievalPreservesPageAndMatchedTerms() {
+        val source = """
+            [صفحة 2] Osmosis is the movement of water across a selectively permeable membrane.
+            [صفحة 5] Mitochondria produce ATP during cellular respiration.
+        """.trimIndent()
+        val result = StudyContentEngine.retrieve(source, "osmosis water membrane")
+        assertEquals(1, result.size)
+        assertEquals("2", result.first().page)
+        assertTrue(result.first().matchedTerms.contains("osmosis"))
+        assertTrue(result.first().text.contains("selectively permeable"))
+    }
+
+    @Test
+    fun sourceRetrievalDoesNotInventPassagesForUnmatchedQuestions() {
+        val source = "[صفحة 1] The cell membrane controls movement of molecules."
+        assertTrue(StudyContentEngine.retrieve(source, "embryonic gastrulation").isEmpty())
+    }
+
+    @Test
+    fun sourceRetrievalHandlesBlankInputAndInvalidLimit() {
+        assertTrue(StudyContentEngine.retrieve("", "osmosis").isEmpty())
+        assertTrue(StudyContentEngine.retrieve("Some text about osmosis and water movement.", "osmosis", 0).isEmpty())
+    }
+
 }
