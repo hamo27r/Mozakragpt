@@ -486,11 +486,15 @@ private fun MozakraApp() {
             LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
             LocalGlassIntensity provides glassIntensity
         ) {
-            // Startup-safe diagnostic mode: keep the animated glass visuals,
-            // but disable backdrop capture/refraction until device crash is diagnosed.
-            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+            // Record only the animated background as the optical source.
+            // Glass surfaces sample this layer, so blur/refraction bend the pixels
+            // behind each surface instead of rendering a translucent flat tint.
+            val glassBackdrop = rememberLayerBackdrop()
             Box(Modifier.fillMaxSize().background(Night)) {
-                AmbientBackdrop()
+                Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
+                    AmbientBackdrop()
+                }
+                CompositionLocalProvider(LocalLiquidGlassBackdrop provides glassBackdrop) {
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -651,7 +655,7 @@ private fun MozakraApp() {
                         }
                     }
                 }
-            }
+                }
             }
         }
     }
