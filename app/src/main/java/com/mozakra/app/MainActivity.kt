@@ -648,34 +648,7 @@ private fun GlassPanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    // A slow moving specular highlight gives the glass surface a subtle,
-    // living reflection without distracting from the study content.
-    val reflection = rememberInfiniteTransition(label = "glass-reflection")
-    val phase by reflection.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "reflection-phase"
-    )
-    val rimAlpha = .30f + (.22f * phase)
-    Column(
-        modifier.shadow(24.dp, RoundedCornerShape(28.dp))
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(
-                Color(0xFF789BC5).copy(.18f + .08f * phase),
-                Color(0xFF263D5C).copy(.72f),
-                Color(0xFF111A2C).copy(.91f)
-            )))
-            .border(1.dp, Brush.linearGradient(listOf(
-                Color.White.copy(.48f), Ice.copy(rimAlpha),
-                Color.White.copy(.08f), Aqua.copy(.12f + .12f * (1f - phase))
-            )), RoundedCornerShape(28.dp))
-            .padding(18.dp),
-        content = content
-    )
+    LiquidGlassSurface(modifier = modifier, content = content)
 }
 
 @Composable
@@ -692,9 +665,17 @@ private fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable Col
 private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (String) -> Unit) {
     NavigationBar(
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            .shadow(22.dp, RoundedCornerShape(25.dp), clip = false)
             .clip(RoundedCornerShape(25.dp))
-            .border(1.dp, Color.White.copy(.17f), RoundedCornerShape(25.dp)),
-        containerColor = Color(0xE817263B),
+            .background(Brush.linearGradient(listOf(
+                Color.White.copy(.17f), Color(0xFF6B91B8).copy(.20f),
+                Color(0xFF172943).copy(.62f)
+            )))
+            .border(1.dp, Brush.linearGradient(listOf(
+                Color.White.copy(.48f), Ice.copy(.30f),
+                Color.White.copy(.08f), Aqua.copy(.20f)
+            )), RoundedCornerShape(25.dp)),
+        containerColor = Color.Transparent,
         tonalElevation = 0.dp
     ) {
         val entries = listOf(
