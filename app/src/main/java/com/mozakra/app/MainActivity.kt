@@ -544,6 +544,7 @@ private fun MozakraApp() {
                                             "planner" -> label("خطة المذاكرة", "Study plan", arabic)
                                             "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
                                             "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
+                                            "compare" -> label("قارن محاضرتين", "Compare lectures", arabic)
                                             "notes" -> label("ملاحظاتي", "My notes", arabic)
                                             "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
                                             "mycards" -> label("بطاقاتي", "My flashcards", arabic)
@@ -736,6 +737,7 @@ private fun MozakraApp() {
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
+                            "compare" -> CompareLecturesScreen(arabic)
                             "notes" -> NotesScreen(arabic)
                             "focus" -> FocusTimerScreen(arabic)
                             "mycards" -> MyFlashcardsScreen(arabic)
@@ -1701,6 +1703,179 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
 }
 
 @Composable
+private fun CompareLecturesScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    var firstName by remember { mutableStateOf<String?>(null) }
+    var secondName by remember { mutableStateOf<String?>(null) }
+    var firstText by remember { mutableStateOf("") }
+    var secondText by remember { mutableStateOf("") }
+    var firstLoading by remember { mutableStateOf(false) }
+    var secondLoading by remember { mutableStateOf(false) }
+    var firstError by remember { mutableStateOf<String?>(null) }
+    var secondError by remember { mutableStateOf<String?>(null) }
+    var comparison by remember { mutableStateOf<LectureComparison?>(null) }
+
+    fun loadDocument(uri: Uri, first: Boolean) {
+        if (first) {
+            firstLoading = true
+            firstError = null
+            firstText = ""
+            firstName = null
+        } else {
+            secondLoading = true
+            secondError = null
+            secondText = ""
+            secondName = null
+        }
+        comparison = null
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) cursor.getString(index) else null
+                    } else null
+                }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: label("ملف دراسي", "Study document", arabic)
+
+        Thread {
+            val result = runCatching {
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                if (mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)) {
+                    extractPdfText(context.applicationContext, uri)
+                } else {
+                    extractPlainText(context.applicationContext, uri)
+                }
+            }
+            Handler(Looper.getMainLooper()).post {
+                if (first) {
+                    firstLoading = false
+                    result.onSuccess {
+                        firstName = name
+                        firstText = it.text
+                        if (it.text.isBlank()) firstError = label("لم يتم العثور على نص قابل للمقارنة.", "No readable text was found.", arabic)
+                        else if (it.ocrUnavailable) firstError = label("بعض الصفحات المصورة لم تُقرأ. راجع الملف قبل الاعتماد على المقارنة.", "Some scanned pages could not be read. Check the source before relying on the comparison.", arabic)
+                    }.onFailure { firstError = it.localizedMessage ?: label("تعذر قراءة الملف.", "Could not read the file.", arabic) }
+                } else {
+                    secondLoading = false
+                    result.onSuccess {
+                        secondName = name
+                        secondText = it.text
+                        if (it.text.isBlank()) secondError = label("لم يتم العثور على نص قابل للمقارنة.", "No readable text was found.", arabic)
+                        else if (it.ocrUnavailable) secondError = label("بعض الصفحات المصورة لم تُقرأ. راجع الملف قبل الاعتماد على المقارنة.", "Some scanned pages could not be read. Check the source before relying on the comparison.", arabic)
+                    }.onFailure { secondError = it.localizedMessage ?: label("تعذر قراءة الملف.", "Could not read the file.", arabic) }
+                }
+            }
+        }.start()
+    }
+
+    val firstPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadDocument(uri, true)
+    }
+    val secondPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadDocument(uri, false)
+    }
+
+    ScreenColumn {
+        Text(label("قارن محاضرتين", "Compare two lectures", arabic),
+            color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(label(
+            "ارفع ملفين PDF أو TXT لاكتشاف الموضوعات المشتركة والنقاط الموجودة في كل محاضرة، مع الاحتفاظ بأرقام الصفحات.",
+            "Choose two PDF or TXT files to find shared topics and document-specific terms, with page references.",
+            arabic
+        ), color = Muted, fontSize = 13.sp)
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("المحاضرة الأولى", "First lecture", arabic), color = White, fontWeight = FontWeight.Bold)
+            Text(firstName ?: label("لم يتم اختيار ملف", "No file selected", arabic), color = if (firstName == null) Muted else Aqua, fontSize = 13.sp)
+            if (firstLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            firstError?.let { Text(it, color = Violet, fontSize = 12.sp) }
+            OutlinedButton(onClick = { firstPicker.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) },
+                modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار الملف الأول", "Choose first file", arabic))
+            }
+        }
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("المحاضرة الثانية", "Second lecture", arabic), color = White, fontWeight = FontWeight.Bold)
+            Text(secondName ?: label("لم يتم اختيار ملف", "No file selected", arabic), color = if (secondName == null) Muted else Aqua, fontSize = 13.sp)
+            if (secondLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            secondError?.let { Text(it, color = Violet, fontSize = 12.sp) }
+            OutlinedButton(onClick = { secondPicker.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) },
+                modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار الملف الثاني", "Choose second file", arabic))
+            }
+        }
+
+        Button(
+            onClick = { comparison = LectureComparisonEngine.compare(firstText, secondText) },
+            enabled = firstText.isNotBlank() && secondText.isNotBlank() && !firstLoading && !secondLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.CompareArrows, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("ابدأ المقارنة", "Compare lectures", arabic))
+        }
+
+        comparison?.let { result ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("نسبة تشابه المصطلحات", "Term overlap", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text("${result.overlapPercent}%", color = Aqua, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(
+                    progress = { result.overlapPercent / 100f },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = Mint, trackColor = Color.White.copy(.12f)
+                )
+                ComparisonTermSection(label("موضوعات مشتركة", "Shared topics", arabic), result.sharedTopics)
+                ComparisonTermSection(label("موجودة في المحاضرة الأولى فقط", "Only in lecture one", arabic), result.firstOnlyTopics)
+                ComparisonTermSection(label("موجودة في المحاضرة الثانية فقط", "Only in lecture two", arabic), result.secondOnlyTopics)
+            }
+            if (result.firstEvidence.isNotEmpty()) ComparisonEvidenceCard(
+                label("شواهد من المحاضرة الأولى", "Evidence from lecture one", arabic), result.firstEvidence, arabic
+            )
+            if (result.secondEvidence.isNotEmpty()) ComparisonEvidenceCard(
+                label("شواهد من المحاضرة الثانية", "Evidence from lecture two", arabic), result.secondEvidence, arabic
+            )
+            Text(label(
+                "المقارنة محلية وتعتمد على تداخل المصطلحات والجمل المستخرجة، وليست حكمًا على تطابق المعنى العلمي. راجع النص الأصلي، خصوصًا الصفحات التي تعتمد على OCR.",
+                "This is an offline lexical comparison of extracted terms and sentences, not a semantic assessment. Verify the original documents, especially OCR pages.",
+                arabic
+            ), color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ComparisonTermSection(title: String, terms: List<String>) {
+    Text(title, color = White, fontWeight = FontWeight.SemiBold)
+    Text(
+        terms.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "—",
+        color = Aqua, fontSize = 13.sp
+    )
+}
+
+@Composable
+private fun ComparisonEvidenceCard(title: String, evidence: List<ComparisonEvidence>, arabic: Boolean) {
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Text(title, color = White, fontWeight = FontWeight.Bold)
+        evidence.forEach { item ->
+            Text(label("صفحة ${item.page}", "Page ${item.page}", arabic), color = Aqua, fontSize = 11.sp)
+            Text(item.text, color = White, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
 private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
@@ -1717,7 +1892,8 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner"),
             Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes"),
             Triple(label("مؤقت التركيز", "Focus timer", arabic), Icons.Rounded.Timer, "focus"),
-            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards")
+            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards"),
+            Triple(label("قارن محاضرتين", "Compare two lectures", arabic), Icons.Rounded.CompareArrows, "compare")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
