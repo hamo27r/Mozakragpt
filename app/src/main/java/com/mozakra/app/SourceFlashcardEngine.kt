@@ -15,7 +15,7 @@ internal object SourceFlashcardEngine {
     private val sentenceSplit = Regex("[\\n.!?؟؛]+")
     private val tokenSplit = Regex("[^\\p{L}\\p{N}]+")
 
-    fun generate(text: String, limit: Int = 20): List<GeneratedSourceFlashcard> {
+    fun generate(text: String, limit: Int = 20, arabic: Boolean = false): List<GeneratedSourceFlashcard> {
         if (text.isBlank() || limit <= 0) return emptyList()
         val candidates = text.split(Regex("(?=\\[صفحة \\d+\\])"))
             .flatMap { pageBlock ->
@@ -38,8 +38,8 @@ internal object SourceFlashcardEngine {
                         if (index < 0) return@mapNotNull null
                         val front = sentence.replaceRange(index, index + answer.length, "_____")
                         GeneratedSourceFlashcard(
-                            front = "Complete the statement: $front",
-                            back = "$answer — Source: page $page",
+                            front = "${if (arabic) "أكمل العبارة: " else "Complete the statement: "}$front",
+                            back = if (arabic) "$answer — المصدر: صفحة $page" else "$answer — Source: page $page",
                             page = page
                         )
                     }
