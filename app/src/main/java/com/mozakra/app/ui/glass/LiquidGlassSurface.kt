@@ -20,10 +20,13 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.drawBackdrop
-import com.mozakra.app.ui.glass.backdrop.effects.blur
 import com.mozakra.app.ui.glass.backdrop.effects.lens
 import com.mozakra.app.ui.glass.backdrop.highlight.Highlight
 import com.mozakra.app.ui.glass.backdrop.shadow.Shadow
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 
 val LocalGlassIntensity = compositionLocalOf { 1f }
 val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
+val LocalHazeState = compositionLocalOf<HazeState?> { null }
 
 /**
  * Mozakra's shared glass surface foundation.
@@ -61,6 +65,18 @@ fun LiquidGlassSurface(
     )
 
     val backdrop = LocalLiquidGlassBackdrop.current
+    val hazeState = LocalHazeState.current
+    val hazeLayer = hazeState?.let { state ->
+        Modifier.hazeEffect(
+            state = state,
+            style = HazeStyle(
+                backgroundColor = Color(0xFF101B30),
+                tint = HazeTint(Color(0x66101B30)),
+                blurRadius = 26.dp,
+                noiseFactor = 0.04f
+            )
+        )
+    } ?: Modifier
     val capturedGlass = if (backdrop != null) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
@@ -68,7 +84,6 @@ fun LiquidGlassSurface(
             effects = {
                 // Let the user's glass-intensity setting affect the optical response,
                 // not only the decorative tint layered above the captured pixels.
-                blur((8f * intensity).dp.toPx())
                 lens(
                     refractionHeight = (24f * intensity).dp.toPx(),
                     refractionAmount = (18f * intensity).dp.toPx(),
@@ -97,6 +112,7 @@ fun LiquidGlassSurface(
         modifier = modifier
             .shadow(26.dp, shape, clip = false, ambientColor = Color(0x664B8BCB), spotColor = Color(0x885B9ED8))
             .clip(shape)
+            .then(hazeLayer)
             .then(capturedGlass)
     ) {
         Box(
