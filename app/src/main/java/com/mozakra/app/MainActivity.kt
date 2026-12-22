@@ -486,12 +486,11 @@ private fun MozakraApp() {
             LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
             LocalGlassIntensity provides glassIntensity
         ) {
-            val appGlassBackdrop = rememberLayerBackdrop()
-            CompositionLocalProvider(LocalLiquidGlassBackdrop provides appGlassBackdrop) {
+            // Startup-safe diagnostic mode: keep the animated glass visuals,
+            // but disable backdrop capture/refraction until device crash is diagnosed.
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
             Box(Modifier.fillMaxSize().background(Night)) {
-                Box(Modifier.fillMaxSize().layerBackdrop(appGlassBackdrop)) {
-                    AmbientBackdrop()
-                }
+                AmbientBackdrop()
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
