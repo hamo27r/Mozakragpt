@@ -2427,15 +2427,23 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             )
         }
         listOf(
-            label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
-            label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
-            label("الخصوصية والأمان", "Privacy and security", arabic),
-            label("المساعدة والدعم", "Help and support", arabic)
-        ).forEach { item ->
-            GlassPanel(Modifier.fillMaxWidth().clickable { }) {
+            Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
+                label("إعدادات التذكير غير مفعّلة بعد؛ لا توجد تنبيهات مجدولة حاليًا.", "Reminder scheduling is not enabled yet; no notifications are currently scheduled.", arabic)),
+            Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
+                label("يمكنك ضبط قوة الزجاج من شريط التحكم أعلاه. خيارات المظهر الإضافية لم تُضف بعد.", "Glass intensity is adjustable above. Additional appearance options have not been added yet.", arabic)),
+            Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
+                label("الملاحظات والخطط والبطاقات محفوظة محليًا على هذا الجهاز. تسجيل الدخول والمزامنة السحابية غير مفعّلين.", "Notes, plans and flashcards are stored locally on this device. Sign-in and cloud sync are not enabled.", arabic)),
+            Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
+                label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
+        ).forEach { (icon, title, description) ->
+            GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item, color = White, modifier = Modifier.weight(1f))
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+                    Icon(icon, null, tint = Aqua)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(title, color = White, fontWeight = FontWeight.SemiBold)
+                        Text(description, color = Muted, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -2470,10 +2478,11 @@ private fun ProfileScreen(arabic: Boolean) {
                 color = White, fontWeight = FontWeight.Bold)
             Text(label("واجهة الحساب جاهزة للتطوير، وسيتم توصيل تسجيل الدخول والمزامنة الآمنة في مرحلة الخدمات الخلفية.", "The account interface is prepared; secure sign-in and sync will be connected in the backend phase.", arabic),
                 color = Muted, fontSize = 13.sp)
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                Text(label("تسجيل الدخول (قريباً)", "Sign in (coming soon)", arabic), color = Ice)
-            }
+            Text(
+                label("تسجيل الدخول غير متاح في هذه النسخة؛ لا يتم جمع بيانات حساب أو إرسالها إلى خادم.",
+                    "Sign-in is unavailable in this build; no account data is collected or sent to a server.", arabic),
+                color = Muted, fontSize = 12.sp
+            )
         }
     }
 }
