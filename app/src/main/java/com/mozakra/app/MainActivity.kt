@@ -2,6 +2,8 @@ package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
+import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
 
 import android.os.Bundle
 import android.content.Context
@@ -483,8 +485,12 @@ private fun MozakraApp() {
             LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
             LocalGlassIntensity provides glassIntensity
         ) {
+            val appGlassBackdrop = rememberLayerBackdrop()
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides appGlassBackdrop) {
             Box(Modifier.fillMaxSize().background(Night)) {
-                AmbientBackdrop()
+                Box(Modifier.fillMaxSize().layerBackdrop(appGlassBackdrop)) {
+                    AmbientBackdrop()
+                }
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -645,6 +651,7 @@ private fun MozakraApp() {
                         }
                     }
                 }
+            }
             }
         }
     }
