@@ -221,39 +221,6 @@ private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
     return PdfReadResult(output.toString().take(30000), ocrUnavailable)
 }
 
-private fun buildLocalPdfSummary(text: String): String {
-    val stopWords = setOf(
-        "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
-        "have", "has", "into", "their", "there", "which", "when", "where", "what",
-        "من", "في", "على", "الى", "إلى", "عن", "هو", "هي", "هذا", "هذه", "ذلك",
-        "التي", "الذي", "كما", "مع", "كان", "تكون", "يكون", "بين", "بعد", "قبل"
-    )
-    val sentences = text.split(Regex("(?=\\[صفحة \\d+\\])|[\\n.!?؟؛]+"))
-        .map { it.replace("[OCR]", "").trim() }
-        .filter { it.length >= 35 }
-        .mapIndexed { index, sentence ->
-            val page = Regex("\\[صفحة (\\d+)\\]").find(sentence)?.groupValues?.get(1) ?: "؟"
-            val body = sentence.replace(Regex("^\\[صفحة \\d+\\]"), "").trim()
-            val words = body.lowercase()
-                .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
-                .replace(Regex("[أإآ]"), "ا").replace("ى", "ي")
-                .split(Regex("[^\\p{L}\\p{N}]+"))
-                .filter { it.length > 2 && it !in stopWords }
-            Triple(index, page, Pair(body, words))
-        }
-        .filter { it.third.second.size >= 4 }
-    if (sentences.isEmpty()) return "لم نعثر على جمل كافية لتكوين ملخص أولي."
-    val frequencies = sentences.flatMap { it.third.second }.groupingBy { it }.eachCount()
-    val ranked = sentences.map { item ->
-        val words = item.third.second
-        val score = words.sumOf { 1.0 / (words.size.coerceAtLeast(1)) * (frequencies[it] ?: 1) }
-        item to score
-    }.sortedByDescending { it.second }.take(6).sortedBy { it.first.first }
-    return ranked.mapIndexed { index, pair ->
-        "${index + 1}. صفحة ${pair.first.second}: ${pair.first.third.first}"
-    }.joinToString("\n\n")
-}
-
 private fun decodeImageForOcr(context: Context, uri: Uri): Bitmap {
     // Read dimensions first so very large camera photos are not decoded at full size.
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
