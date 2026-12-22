@@ -730,7 +730,8 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         shape = RoundedCornerShape(25.dp),
-        contentPadding = 0.dp
+        contentPadding = 0.dp,
+        dockMaterial = true
     ) {
         NavigationBar(
             modifier = Modifier.fillMaxWidth(),
