@@ -3,6 +3,8 @@ package com.mozakra.app.ui.glass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
@@ -25,9 +27,10 @@ import kotlinx.coroutines.launch
  * This is a Mozakra implementation inspired by the interaction language of Exhale;
  * it does not copy Exhale source code.
  */
+@Composable
 fun Modifier.touchGlow(shape: Shape): Modifier {
-    val glowProgress = Animatable(0f)
-    val touchPosition = Animatable(Offset.Zero, Offset.VectorConverter)
+    val glowProgress = remember { Animatable(0f) }
+    val touchPosition = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
 
     val drawing = Modifier.drawWithContent {
         drawContent()
