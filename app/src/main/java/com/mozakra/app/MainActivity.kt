@@ -20,6 +20,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import android.content.Intent
@@ -92,6 +93,29 @@ private data class PdfReadResult(
     val text: String,
     val ocrUnavailable: Boolean
 )
+
+private fun extractPlainText(context: Context, uri: Uri): PdfReadResult {
+    val output = StringBuilder()
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalStateException("Unable to open this text file.")
+    input.use { stream ->
+        InputStreamReader(stream, Charsets.UTF_8).buffered().use { reader ->
+            val buffer = CharArray(4096)
+            var remaining = 100_000
+            while (remaining > 0) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, remaining))
+                if (count < 0) break
+                output.append(buffer, 0, count)
+                remaining -= count
+            }
+        }
+    }
+    val body = output.toString().trim()
+    return PdfReadResult(
+        if (body.isBlank()) "" else "[صفحة 1]\n$body",
+        ocrUnavailable = false
+    )
+}
 
 private fun ensureArabicTessdata(context: Context): File {
     val dataRoot = File(context.filesDir, "tesseract")
@@ -397,6 +421,41 @@ private fun MozakraApp() {
         }
     }
 
+    val textPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pdfText = ""
+            pdfAnswer = ""
+            pdfSummary = ""
+            chatSent = false
+            pdfError = null
+            pdfLoading = true
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            selectedPdf = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (column >= 0) cursor.getString(column) else null
+                        } else null
+                    }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "study-notes.txt"
+            Thread {
+                val result = runCatching { extractPlainText(context.applicationContext, uri) }
+                Handler(Looper.getMainLooper()).post {
+                    pdfLoading = false
+                    result.onSuccess { readResult ->
+                        pdfText = readResult.text
+                        if (readResult.text.isBlank()) {
+                            pdfError = "The selected text file is empty."
+                        }
+                    }.onFailure { pdfError = it.localizedMessage ?: "Could not read this text file." }
+                }
+            }.start()
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             pdfText = ""
@@ -668,7 +727,8 @@ private fun MozakraApp() {
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
                                 pdfSummary,
                                 { pdfSummary = buildLocalPdfSummary(pdfText) },
-                                { imagePicker.launch(arrayOf("image/*")) }
+                                { imagePicker.launch(arrayOf("image/*")) },
+                                { textPicker.launch(arrayOf("text/plain", "text/markdown", "text/*")) }
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
@@ -1520,7 +1580,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
                          pdfSummary: String, onSummarize: () -> Unit,
-                         onPickImage: () -> Unit, onPickPdf: () -> Unit) {
+                         onPickImage: () -> Unit, onPickText: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
     val textToSpeech = remember(context) {
@@ -1549,6 +1609,11 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                 Icon(Icons.Rounded.Image, null)
                 Spacer(Modifier.width(8.dp))
                 Text(label("استخراج النص من صورة", "Extract text from image", arabic))
+            }
+            OutlinedButton(onClick = onPickText, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Description, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار ملف نصي TXT أو Markdown", "Choose TXT or Markdown file", arabic))
             }
             if (selectedPdf != null) {
                 Spacer(Modifier.height(8.dp))
