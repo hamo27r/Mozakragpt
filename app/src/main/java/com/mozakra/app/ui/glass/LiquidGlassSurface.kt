@@ -1,0 +1,135 @@
+package com.mozakra.app.ui.glass
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.AlignmentLine
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * Mozakra's shared glass surface foundation.
+ *
+ * This first pass provides the material language (depth, cool tint, animated
+ * specular reflection, bright upper rim and softer lower bounce) in one reusable
+ * component. The true captured-backdrop refraction stage is intentionally kept
+ * separate so it can be added without changing every screen again.
+ */
+@Composable
+fun LiquidGlassSurface(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(28.dp)
+    val transition = rememberInfiniteTransition(label = "mozakra-glass")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glass-reflection-phase"
+    )
+
+    Box(
+        modifier = modifier
+            .shadow(26.dp, shape, clip = false, ambientColor = Color(0x664B8BCB), spotColor = Color(0x885B9ED8))
+            .clip(shape)
+    ) {
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFBDEBFF).copy(alpha = .19f + .045f * phase),
+                        Color(0xFF638DBB).copy(alpha = .13f),
+                        Color(0xFF1B2C47).copy(alpha = .56f),
+                        Color(0xFF101B30).copy(alpha = .72f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(900f, 1200f)
+                )
+            )
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = .035f + .045f * phase),
+                        Color(0xFF77DDF5).copy(alpha = .055f),
+                        Color.Transparent
+                    ),
+                    start = Offset(phase * 700f - 250f, 0f),
+                    end = Offset(phase * 700f + 450f, 1100f)
+                )
+            )
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .height(1.2.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.White.copy(.78f),
+                            Color(0xFFB7E9FF).copy(.55f),
+                            Color.White.copy(.10f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color(0xFF8DDCF4).copy(.25f), Color.White.copy(.20f), Color.Transparent)
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(.43f + .12f * phase),
+                            Color(0xFF9BDDF7).copy(.28f),
+                            Color.White.copy(.08f),
+                            Color(0xFF8DCBFF).copy(.18f)
+                        )
+                    ),
+                    shape = shape
+                )
+                .padding(18.dp),
+            content = content
+        )
+    }
+}
