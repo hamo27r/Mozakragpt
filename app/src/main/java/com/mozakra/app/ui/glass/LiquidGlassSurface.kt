@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.PI
@@ -51,9 +53,10 @@ val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(28.dp),
+    contentPadding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(28.dp)
     val intensity = LocalGlassIntensity.current.coerceIn(0.5f, 1.5f)
     val lightAngle = rememberGlassLightAngle()
     val backdrop = LocalLiquidGlassBackdrop.current
@@ -99,7 +102,7 @@ fun LiquidGlassSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(contentPadding),
             content = content
         )
     }
