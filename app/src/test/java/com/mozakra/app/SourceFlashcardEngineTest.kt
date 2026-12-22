@@ -27,6 +27,15 @@ class SourceFlashcardEngineTest {
     }
 
     @Test
+    fun localizesArabicCardPromptAndSourceLabel() {
+        val source = "[صفحة 5]\nالضغط الاسموزي يعتمد على تركيز المحلول عبر الغشاء شبه المنفذ."
+        val cards = SourceFlashcardEngine.generate(source, arabic = true)
+
+        assertTrue(cards.first().front.startsWith("أكمل العبارة:"))
+        assertTrue(cards.first().back.contains("المصدر: صفحة 5"))
+    }
+
+    @Test
     fun ignoresBlankOrTooShortSourcesAndRespectsLimit() {
         assertTrue(SourceFlashcardEngine.generate("").isEmpty())
         assertTrue(SourceFlashcardEngine.generate("[صفحة 1]\nWater moves.").isEmpty())
