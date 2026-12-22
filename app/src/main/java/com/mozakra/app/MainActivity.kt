@@ -2,6 +2,8 @@ package com.mozakra.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -58,6 +60,10 @@ private fun MozakraApp() {
     var completedTasks by remember { mutableStateOf(setOf(0, 1)) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
+    var selectedPdf by remember { mutableStateOf<String?>(null) }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        selectedPdf = uri?.lastPathSegment
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night)) {
         CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -109,7 +115,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
                             }
-                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { chatSent = true })
+                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { chatSent = true }, selectedPdf) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic)
                             "groups" -> GroupsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
@@ -538,7 +544,7 @@ private fun PlannerScreen(arabic: Boolean, completed: Set<Int>, onToggle: (Int, 
 
 @Composable
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
-                         sent: Boolean, onSend: () -> Unit) {
+                         sent: Boolean, onSend: () -> Unit, selectedPdf: String?, onPickPdf: () -> Unit) {
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
@@ -547,10 +553,14 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Text(label("ارفع ملفك الدراسي ثم اسأل عنه. ربط قراءة الملفات والإجابات بالذكاء الاصطناعي ما زال ضمن التطوير.", "Upload a study file and ask questions about it. File parsing and grounded AI answers are still under development.", arabic),
                 color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
-            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onPickPdf, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.CloudUpload, null)
                 Spacer(Modifier.width(8.dp))
-                Text(label("اختيار ملف PDF (قريباً)", "Choose PDF (coming soon)", arabic))
+                Text(label("اختيار ملف PDF", "Choose PDF", arabic))
+            }
+            if (selectedPdf != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(label("تم اختيار الملف: $selectedPdf", "Selected file: $selectedPdf", arabic), color = Mint, fontSize = 12.sp)
             }
         }
         OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
