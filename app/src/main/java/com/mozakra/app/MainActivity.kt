@@ -285,7 +285,8 @@ class MainActivity : ComponentActivity() {
 private fun MozakraApp() {
     val context = LocalContext.current
     var route by remember { mutableStateOf("home") }
-    var arabic by remember { mutableStateOf(true) }
+    val appSettingsPrefs = remember { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) }
+    var arabic by remember { mutableStateOf(appSettingsPrefs.getBoolean("arabic", true)) }
     var flashIndex by remember { mutableIntStateOf(0) }
     var showFlashAnswer by remember { mutableStateOf(false) }
     val reviewPrefs = remember { context.getSharedPreferences("flashcard_review", Context.MODE_PRIVATE) }
@@ -413,7 +414,10 @@ private fun MozakraApp() {
                                 arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
                                 flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect
                             )
-                            "settings" -> SettingsScreen(arabic, Modifier.weight(1f), { arabic = it }, { route = "profile" })
+                            "settings" -> SettingsScreen(arabic, Modifier.weight(1f), {
+                                arabic = it
+                                appSettingsPrefs.edit().putBoolean("arabic", it).apply()
+                            }, { route = "profile" })
                             "flashcards" -> FlashcardsScreen(
                                 arabic, flashIndex, showFlashAnswer, flashDueTimes[flashIndex] ?: 0L,
                                 { showFlashAnswer = !showFlashAnswer },
@@ -1626,6 +1630,19 @@ private fun NotesScreen(arabic: Boolean) {
                         }) {
                             Icon(Icons.Rounded.Edit,
                                 contentDescription = label("تعديل", "Edit", arabic), tint = Aqua)
+                        }
+                        IconButton(onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, note.title)
+                                putExtra(Intent.EXTRA_TEXT, note.title + "\\n\\n" + note.body)
+                            }
+                            context.startActivity(Intent.createChooser(
+                                shareIntent, label("مشاركة الملاحظة", "Share note", arabic)
+                            ))
+                        }) {
+                            Icon(Icons.Rounded.Share,
+                                contentDescription = label("مشاركة", "Share", arabic), tint = Mint)
                         }
                         IconButton(onClick = {
                             persist(notes.filterIndexed { i, _ -> i != index })
