@@ -62,7 +62,7 @@ private fun searchPdfPassages(text: String, question: String): String {
     val ranked = passages.map { passage -> passage to keywords.count { passage.lowercase().contains(it) } }
         .filter { it.second > 0 }.sortedByDescending { it.second }.take(4)
     return if (ranked.isEmpty()) "لم يتم العثور على مقطع مطابق في النص المستخرج. جرّب كلمات مختلفة."
-    else ranked.joinToString("\\n\\n") { "• " + it.first.take(700) }
+    else ranked.joinToString("\n\n") { "• " + it.first.take(700) }
 }
 
 
