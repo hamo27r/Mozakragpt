@@ -1,6 +1,13 @@
 package com.mozakra.app
 
 import android.os.Bundle
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import android.content.Intent
 import android.provider.OpenableColumns
 import android.net.Uri
@@ -55,20 +62,76 @@ private val White = Color(0xFFF5F8FF)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
-private fun extractPdfText(document: PDDocument): String {
-    val stripper = PDFTextStripper()
+private data class PdfReadResult(
+    val text: String,
+    val ocrUnavailable: Boolean
+)
+
+private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
+    PDFBoxResourceLoader.init(context.applicationContext)
     val output = StringBuilder()
-    for (page in 1..document.numberOfPages) {
-        stripper.startPage = page
-        stripper.endPage = page
-        val pageText = stripper.getText(document).trim()
-        if (pageText.isNotBlank()) {
-            output.append("\n[صفحة ").append(page).append("]\n")
-                .append(pageText).append("\n")
+    var ocrUnavailable = false
+    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    val descriptor = runCatching {
+        context.contentResolver.openFileDescriptor(uri, "r")
+    }.getOrNull()
+    val renderer = runCatching {
+        descriptor?.let { PdfRenderer(it) }
+    }.getOrNull()
+
+    try {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("Unable to open this PDF.")
+        input.use { stream ->
+            PDDocument.load(stream).use { document ->
+                val stripper = PDFTextStripper()
+                for (pageNumber in 1..document.numberOfPages) {
+                    stripper.startPage = pageNumber
+                    stripper.endPage = pageNumber
+                    var pageText = stripper.getText(document).trim()
+                    var usedOcr = false
+
+                    if (pageText.isBlank()) {
+                        val renderedText = runCatching {
+                            val pdfPage = renderer?.openPage(pageNumber - 1)
+                                ?: throw IllegalStateException("PDF page renderer is unavailable.")
+                            pdfPage.use { page ->
+                                val bitmap = Bitmap.createBitmap(
+                                    (page.width * 2).coerceAtLeast(1),
+                                    (page.height * 2).coerceAtLeast(1),
+                                    Bitmap.Config.ARGB_8888
+                                )
+                                try {
+                                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            }
+                        }
+                        if (renderedText.isSuccess) {
+                            pageText = renderedText.getOrNull().orEmpty().trim()
+                            usedOcr = pageText.isNotBlank()
+                        } else {
+                            ocrUnavailable = true
+                        }
+                    }
+
+                    if (pageText.isNotBlank()) {
+                        output.append("\n[صفحة ").append(pageNumber).append("]")
+                        if (usedOcr) output.append("[OCR]")
+                        output.append("\n").append(pageText).append("\n")
+                    }
+                    if (output.length >= 30000) break
+                }
+            }
         }
-        if (output.length >= 30000) break
+    } finally {
+        runCatching { renderer?.close() }
+        runCatching { descriptor?.close() }
+        runCatching { recognizer.close() }
     }
-    return output.toString().take(30000)
+    return PdfReadResult(output.toString().take(30000), ocrUnavailable)
 }
 
 private fun searchPdfPassages(text: String, question: String): String {
@@ -147,18 +210,17 @@ private fun MozakraApp() {
             selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-document.pdf"
             Thread {
                 val result = runCatching {
-                    PDFBoxResourceLoader.init(context.applicationContext)
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        PDDocument.load(input).use { document ->
-                            extractPdfText(document)
-                        }
-                    } ?: throw IllegalStateException("Unable to open this PDF.")
+                    extractPdfText(context.applicationContext, uri)
                 }
                 Handler(Looper.getMainLooper()).post {
                     pdfLoading = false
-                    result.onSuccess { extracted ->
-                        pdfText = extracted
-                        if (extracted.isBlank()) pdfError = "No selectable text was found. This PDF may contain scanned images."
+                    result.onSuccess { readResult ->
+                        pdfText = readResult.text
+                        if (readResult.ocrUnavailable) {
+                            pdfError = "Some scanned pages could not be read. On-device OCR currently supports English/Latin text, not Arabic."
+                        } else if (readResult.text.isBlank()) {
+                            pdfError = "No readable text was found in this PDF. Scanned pages may need clearer images."
+                        }
                     }.onFailure {
                         pdfError = it.localizedMessage ?: "Could not read this PDF."
                     }
