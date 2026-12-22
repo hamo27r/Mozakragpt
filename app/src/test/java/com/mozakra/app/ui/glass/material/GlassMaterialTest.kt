@@ -29,11 +29,21 @@ class GlassMaterialTest {
         val luminances = listOf(0f, 0.02f, 0.05f, 0.12f, 0.4f, 0.8f, 1f)
         luminances.forEach { luminance ->
             val alpha = GlassMaterial.surfaceTint(Color.Unspecified, luminance).alpha
-            assertTrue(
-                "alpha=$alpha at luminance=$luminance",
-                alpha >= -0.001f && alpha <= GlassMaterial.TintAlphaMax + 0.001f
-            )
+            assertTrue("alpha must be finite at luminance=$luminance", alpha.isFinite())
+            assertTrue("alpha=$alpha at luminance=$luminance", alpha in 0f..1f)
         }
+        // Compose packs color alpha into a finite-precision channel, so use a
+        // perceptual tolerance rather than comparing the packed value exactly.
+        assertEquals(
+            GlassMaterial.ClearTintAlphaMax,
+            GlassMaterial.surfaceTint(Color.Unspecified, 0f).alpha,
+            0.01f
+        )
+        assertEquals(
+            GlassMaterial.TintAlphaMax,
+            GlassMaterial.surfaceTint(Color.Unspecified, 1f).alpha,
+            0.01f
+        )
     }
 
     @Test
