@@ -590,6 +590,17 @@ private fun MozakraApp() {
                                         .putString("tasks", plannerTasks.joinToString("\n"))
                                         .putStringSet("completed", completedTasks)
                                         .apply()
+                                },
+                                onReplaceGeneratedPlan = { generated ->
+                                    val retained = plannerTasks.filterNot { it.startsWith("[AUTO_PLAN] ") }
+                                    val nextTasks = retained + generated
+                                    val nextCompleted = completedTasks.intersect(retained.toSet())
+                                    plannerTasks = nextTasks
+                                    completedTasks = nextCompleted
+                                    plannerPrefs.edit()
+                                        .putString("tasks", nextTasks.joinToString("\n"))
+                                        .putStringSet("completed", nextCompleted)
+                                        .apply()
                                 }
                             )
                             "pdf" -> AskPdfScreen(
@@ -1225,9 +1236,14 @@ private fun PlannerScreen(
     completed: Set<String>,
     onToggle: (String, Boolean) -> Unit,
     onAdd: (String) -> Unit,
-    onRemove: (String) -> Unit
+    onRemove: (String) -> Unit,
+    onReplaceGeneratedPlan: (List<String>) -> Unit
 ) {
     var newTask by remember { mutableStateOf("") }
+    var planDays by remember { mutableStateOf("7") }
+    var minutesPerDay by remember { mutableStateOf("90") }
+    var minutesPerTopic by remember { mutableStateOf("30") }
+    var planError by remember { mutableStateOf<String?>(null) }
     val defaultArabic = mapOf(
         "Review Anatomy lecture" to "مراجعة محاضرة Anatomy",
         "Solve 20 Physiology questions" to "حل 20 سؤال Physiology",
@@ -1247,6 +1263,76 @@ private fun PlannerScreen(
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Aqua, trackColor = Color.White.copy(.1f)
             )
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("إنشاء جدول موزّع تلقائيًا", "Build a balanced study schedule", arabic),
+                color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(label(
+                "سيستخدم مهامك الحالية فقط، ويمكنك تحديد وقت كل مهمة وساعات المذاكرة اليومية. مهامك الأصلية لن تُحذف.",
+                "Uses your existing tasks. Set an estimated duration per task and your daily study budget. Original tasks are preserved.",
+                arabic
+            ), color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = planDays, onValueChange = { planDays = it.filter(Char::isDigit).take(2); planError = null },
+                    modifier = Modifier.weight(1f), singleLine = true,
+                    label = { Text(label("عدد الأيام", "Days", arabic)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                        focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                )
+                OutlinedTextField(
+                    value = minutesPerDay, onValueChange = { minutesPerDay = it.filter(Char::isDigit).take(3); planError = null },
+                    modifier = Modifier.weight(1f), singleLine = true,
+                    label = { Text(label("دقيقة يوميًا", "Minutes/day", arabic)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                        focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                )
+            }
+            OutlinedTextField(
+                value = minutesPerTopic,
+                onValueChange = { minutesPerTopic = it.filter(Char::isDigit).take(3); planError = null },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(label("المدة التقديرية لكل مهمة بالدقائق", "Estimated minutes per task", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    val sourceTasks = tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }
+                    val days = planDays.toIntOrNull()
+                    val dailyMinutes = minutesPerDay.toIntOrNull()
+                    val topicMinutes = minutesPerTopic.toIntOrNull()
+                    planError = runCatching {
+                        require(sourceTasks.isNotEmpty()) {
+                            if (arabic) "أضف مهامًا أولًا حتى نبني الجدول." else "Add study tasks before building a schedule."
+                        }
+                        require(days != null && dailyMinutes != null && topicMinutes != null) {
+                            if (arabic) "أدخل أرقامًا صحيحة في كل الحقول." else "Enter valid numbers in every field."
+                        }
+                        val plan = StudyPlanEngine.build(
+                            sourceTasks.map { StudyTopic(it, topicMinutes!!, priority = 3, weakness = 3) },
+                            days!!, dailyMinutes!!
+                        )
+                        require(plan.isNotEmpty()) {
+                            if (arabic) "لم يتم إنشاء مهام. راجع بيانات الخطة." else "No tasks were generated. Check the plan settings."
+                        }
+                        onReplaceGeneratedPlan(plan.map { item ->
+                            "[AUTO_PLAN] " + if (arabic) {
+                                "اليوم ${item.dayIndex + 1}: ${item.title} — ${item.durationMinutes} دقيقة"
+                            } else {
+                                "Day ${item.dayIndex + 1}: ${item.title} — ${item.durationMinutes} min"
+                            }
+                        })
+                        null
+                    }.exceptionOrNull()?.let { error ->
+                        error.message ?: if (arabic) "تعذر إنشاء الخطة." else "Could not build the schedule."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(label("إنشاء / تحديث الجدول", "Generate / refresh schedule", arabic)) }
+            planError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -1269,6 +1355,7 @@ private fun PlannerScreen(
             ) { Icon(Icons.Rounded.Add, contentDescription = label("إضافة", "Add", arabic)) }
         }
         tasks.forEach { task ->
+            val visibleTask = task.removePrefix("[AUTO_PLAN] ")
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
@@ -1277,7 +1364,7 @@ private fun PlannerScreen(
                         colors = CheckboxDefaults.colors(checkedColor = Aqua, uncheckedColor = Muted)
                     )
                     Text(
-                        if (arabic) defaultArabic[task] ?: task else task,
+                        if (arabic) defaultArabic[visibleTask] ?: visibleTask else visibleTask,
                         color = White,
                         modifier = Modifier.weight(1f)
                     )
