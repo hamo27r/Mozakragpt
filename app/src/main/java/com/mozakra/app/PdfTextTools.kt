@@ -11,6 +11,16 @@ internal fun normalizeStudyText(value: String): String =
         .replace("ى", "ي")
 
 /**
+ * Wraps imported plain text in the same page-reference format used by PDF extraction.
+ * The cap keeps very large text files from overwhelming local processing and the UI.
+ */
+internal fun preparePlainTextSource(rawText: String, maxChars: Int = 100_000): String {
+    require(maxChars > 0) { "Maximum text length must be positive" }
+    val body = rawText.take(maxChars).trim()
+    return if (body.isBlank()) "" else "[صفحة 1]\n$body"
+}
+
+/**
  * Builds a short extractive overview from imported document text.
  * Page markers are retained so students can return to the source.
  */
