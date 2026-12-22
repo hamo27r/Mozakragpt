@@ -768,6 +768,10 @@ private fun ProgressScreen(
     quizAttempts: Int,
     quizCorrect: Int
 ) {
+    val context = LocalContext.current
+    val focusPrefs = remember { context.getSharedPreferences("focus_timer", Context.MODE_PRIVATE) }
+    val focusSessions = focusPrefs.getInt("sessions", 0)
+    val focusMinutes = focusPrefs.getInt("total_minutes", 0)
     val accuracy = if (quizAttempts == 0) 0 else (quizCorrect * 100 / quizAttempts)
     ScreenColumn(modifier) {
         Text(label("إنجازك وتقدمك", "Your progress", arabic),
@@ -785,6 +789,12 @@ private fun ProgressScreen(
                 Icons.Rounded.Quiz, Modifier.weight(1f))
             StatCard(label("دقة الإجابات", "Answer accuracy", arabic), "$accuracy%",
                 Icons.Rounded.Insights, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatCard(label("دقائق التركيز", "Focus minutes", arabic), "$focusMinutes",
+                Icons.Rounded.Timer, Modifier.weight(1f))
+            StatCard(label("جلسات مكتملة", "Focus sessions", arabic), "$focusSessions",
+                Icons.Rounded.TrackChanges, Modifier.weight(1f))
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("ملخص نشاطك", "Activity summary", arabic),
