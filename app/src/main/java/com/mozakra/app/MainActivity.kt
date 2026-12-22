@@ -727,26 +727,26 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
             containerColor = Color.Transparent,
             tonalElevation = 0.dp
         ) {
-        val entries = listOf(
-            Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
-            Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
-            Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
-            Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
-        )
-        entries.forEach { (key, icon, title) ->
-            NavigationBarItem(
-                selected = route == key,
-                onClick = { onNavigate(key) },
-                icon = { Icon(icon, contentDescription = title) },
-                label = { Text(title, fontSize = 10.sp) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Ice, selectedTextColor = Ice,
-                    indicatorColor = Ice.copy(.13f),
-                    unselectedIconColor = Muted, unselectedTextColor = Muted
-                )
+            val entries = listOf(
+                Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
+                Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
+                Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
+                Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
             )
+            entries.forEach { (key, icon, title) ->
+                NavigationBarItem(
+                    selected = route == key,
+                    onClick = { onNavigate(key) },
+                    icon = { Icon(icon, contentDescription = title) },
+                    label = { Text(title, fontSize = 10.sp) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Ice, selectedTextColor = Ice,
+                        indicatorColor = Ice.copy(.13f),
+                        unselectedIconColor = Muted, unselectedTextColor = Muted
+                    )
+                )
+            }
         }
-    }
     }
 }
 
