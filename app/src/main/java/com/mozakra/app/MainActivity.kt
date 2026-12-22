@@ -8,6 +8,11 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import android.content.Intent
 import android.provider.OpenableColumns
 import android.net.Uri
@@ -67,10 +72,57 @@ private data class PdfReadResult(
     val ocrUnavailable: Boolean
 )
 
+private fun ensureArabicTessdata(context: Context): File {
+    val dataRoot = File(context.filesDir, "tesseract")
+    val tessdataDir = File(dataRoot, "tessdata")
+    val modelFile = File(tessdataDir, "ara.traineddata")
+    if (modelFile.exists() && modelFile.length() > 100_000L) return dataRoot
+
+    if (!tessdataDir.exists() && !tessdataDir.mkdirs()) {
+        throw IllegalStateException("Could not create the OCR data directory.")
+    }
+    val temporaryFile = File(tessdataDir, "ara.traineddata.download")
+    val connection = (URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ara.traineddata")
+        .openConnection() as HttpURLConnection).apply {
+        connectTimeout = 15_000
+        readTimeout = 30_000
+        instanceFollowRedirects = true
+        requestMethod = "GET"
+    }
+    try {
+        connection.connect()
+        if (connection.responseCode !in 200..299) {
+            throw IllegalStateException("Arabic OCR model download failed (HTTP ${connection.responseCode}).")
+        }
+        val expectedLength = connection.contentLengthLong
+        if (expectedLength > 20_000_000L) {
+            throw IllegalStateException("Arabic OCR model is larger than expected.")
+        }
+        connection.inputStream.use { input ->
+            FileOutputStream(temporaryFile).use { output -> input.copyTo(output) }
+        }
+        if (temporaryFile.length() < 100_000L ||
+            (expectedLength > 0L && temporaryFile.length() != expectedLength)) {
+            throw IllegalStateException("Arabic OCR model download was incomplete.")
+        }
+        if (modelFile.exists() && !modelFile.delete()) {
+            throw IllegalStateException("Could not replace the previous OCR model.")
+        }
+        if (!temporaryFile.renameTo(modelFile)) {
+            throw IllegalStateException("Could not install the Arabic OCR model.")
+        }
+    } finally {
+        connection.disconnect()
+        if (temporaryFile.exists()) temporaryFile.delete()
+    }
+    return dataRoot
+}
+
 private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
     PDFBoxResourceLoader.init(context.applicationContext)
     val output = StringBuilder()
     var ocrUnavailable = false
+    var arabicOcr: TessBaseAPI? = null
     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     val descriptor = runCatching {
         context.contentResolver.openFileDescriptor(uri, "r")
@@ -105,7 +157,25 @@ private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
                                 )
                                 try {
                                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text
+                                    val latinText = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text.trim()
+                                    val arabicText = runCatching {
+                                        val tess = arabicOcr ?: TessBaseAPI().also { api ->
+                                            val dataRoot = ensureArabicTessdata(context.applicationContext)
+                                            if (!api.init(dataRoot.absolutePath, "ara")) {
+                                                api.recycle()
+                                                throw IllegalStateException("Could not initialize Arabic OCR.")
+                                            }
+                                            arabicOcr = api
+                                        }
+                                        tess.setImage(bitmap)
+                                        tess.getUTF8Text().orEmpty().trim()
+                                    }.onFailure {
+                                        ocrUnavailable = true
+                                    }.getOrDefault("")
+                                    val hasArabic = arabicText.count { it in '\u0600'..'\u06FF' } >= 4
+                                    listOf(latinText, arabicText.takeIf { hasArabic })
+                                        .filterNotNull().filter { it.isNotBlank() }.distinct()
+                                        .joinToString("\n")
                                 } finally {
                                     bitmap.recycle()
                                 }
@@ -132,6 +202,7 @@ private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
         runCatching { renderer?.close() }
         runCatching { descriptor?.close() }
         runCatching { recognizer.close() }
+        runCatching { arabicOcr?.recycle() }
     }
     return PdfReadResult(output.toString().take(30000), ocrUnavailable)
 }
@@ -229,7 +300,7 @@ private fun MozakraApp() {
                     result.onSuccess { readResult ->
                         pdfText = readResult.text
                         if (readResult.ocrUnavailable) {
-                            pdfError = "Some scanned pages could not be read. On-device OCR currently supports English/Latin text, not Arabic."
+                            pdfError = "Some scanned pages could not be read. Arabic OCR downloads its language model the first time and needs an internet connection for that initial setup."
                         } else if (readResult.text.isBlank()) {
                             pdfError = "No readable text was found in this PDF. Scanned pages may need clearer images."
                         }
