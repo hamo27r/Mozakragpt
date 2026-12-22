@@ -9,6 +9,8 @@
  */
 package com.mozakra.app.ui.glass.backdrop.effects
 
+import android.os.Build
+
 import androidx.annotation.FloatRange
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -16,6 +18,7 @@ import androidx.compose.ui.graphics.ColorMatrixColorFilter
 import com.mozakra.app.ui.glass.backdrop.BackdropEffectScope
 import com.mozakra.app.ui.glass.backdrop.internal.ColorFilterEffect
 import com.mozakra.app.ui.glass.backdrop.isRenderEffectSupported
+import com.mozakra.app.ui.glass.backdrop.isRuntimeShaderSupported
 
 fun BackdropEffectScope.colorFilter(colorFilter: ColorFilter) {
     if (!isRenderEffectSupported()) return
@@ -24,7 +27,7 @@ fun BackdropEffectScope.colorFilter(colorFilter: ColorFilter) {
     // layer's composite instead of costing a render pass of its own — see
     // [BackdropEffectScope.compositeColorFilter]. Anything after an effect still
     // chains, so ordering against a non-linear effect is preserved.
-    if (renderEffect == null && compositeColorFilter == null) {
+    if (isRuntimeShaderSupported() && renderEffect == null && compositeColorFilter == null) {
         compositeColorFilter = colorFilter
         return
     }
