@@ -28,3 +28,16 @@ Before publishing an update:
 4. Confirm local notes, flashcards, plans, and timer state remain intact.
 
 The repository currently contains no release keystore. The owner must provide the existing persistent key securely before a signed update can be produced.
+
+## GitHub Actions signed release
+
+After securely adding these repository Actions secrets, run **Actions → Signed Android Release → Run workflow**:
+
+- `MOZAKRA_RELEASE_KEYSTORE_BASE64`: base64-encoded bytes of the existing persistent keystore.
+- `MOZAKRA_RELEASE_STORE_PASSWORD`: keystore password.
+- `MOZAKRA_RELEASE_KEY_ALIAS`: existing key alias.
+- `MOZAKRA_RELEASE_KEY_PASSWORD`: key password.
+
+The workflow decodes the keystore only into the ephemeral GitHub runner's temporary directory, passes the credentials to Gradle as environment variables, runs release unit tests and lint, builds the signed APK, and uploads it as a 14-day artifact. It does not print or commit the keystore or passwords.
+
+Do not run the release workflow until the owner has confirmed the keystore is the same certificate intended for future in-place updates. The workflow does not change `versionCode); increment it in the app before each release.
