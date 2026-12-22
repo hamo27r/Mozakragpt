@@ -96,9 +96,11 @@ private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
                             val pdfPage = renderer?.openPage(pageNumber - 1)
                                 ?: throw IllegalStateException("PDF page renderer is unavailable.")
                             pdfPage.use { page ->
+                                val longestSide = maxOf(page.width, page.height).coerceAtLeast(1)
+                                val renderScale = minOf(2f, 2048f / longestSide.toFloat())
                                 val bitmap = Bitmap.createBitmap(
-                                    (page.width * 2).coerceAtLeast(1),
-                                    (page.height * 2).coerceAtLeast(1),
+                                    (page.width * renderScale).toInt().coerceAtLeast(1),
+                                    (page.height * renderScale).toInt().coerceAtLeast(1),
                                     Bitmap.Config.ARGB_8888
                                 )
                                 try {
