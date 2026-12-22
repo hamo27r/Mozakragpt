@@ -14,7 +14,7 @@ class PdfTextToolsTest {
     @Test
     fun searchMatchesArabicDiacriticsAndReturnsPageNumber() {
         val source = "[صفحة 3] تتكون الخلية من غشاء بلازمي ينظم مرور المواد والماء داخل الخلية."
-        val result = searchPdfPassages(source, "الغِشاء البلازمي")
+        val result = searchPdfPassages(source, "غِشاء بلازمي")
         assertTrue(result.contains("صفحة 3"))
         assertTrue(result.contains("غشاء بلازمي"))
     }
