@@ -66,14 +66,22 @@ fun LiquidGlassSurface(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                blur(8.dp.toPx())
+                // Let the user's glass-intensity setting affect the optical response,
+                // not only the decorative tint layered above the captured pixels.
+                blur((8f * intensity).dp.toPx())
                 lens(
-                    refractionHeight = 24.dp.toPx(),
-                    refractionAmount = 18.dp.toPx(),
+                    refractionHeight = (24f * intensity).dp.toPx(),
+                    refractionAmount = (18f * intensity).dp.toPx(),
                     depthEffect = true
                 )
             },
-            highlight = { Highlight(width = 1.dp, blurRadius = 1.dp, alpha = 0.42f) },
+            highlight = {
+                Highlight(
+                    width = (1f * intensity).dp,
+                    blurRadius = (1f * intensity).dp,
+                    alpha = (0.42f * intensity).coerceIn(0f, 0.8f)
+                )
+            },
             shadow = { Shadow.Default },
             onDrawSurface = { drawRect(Color(0x66101B30)) }
         )
