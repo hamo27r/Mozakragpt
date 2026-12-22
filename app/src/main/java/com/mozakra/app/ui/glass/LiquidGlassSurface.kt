@@ -59,7 +59,7 @@ fun LiquidGlassSurface(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val intensity = LocalGlassIntensity.current.coerceIn(0.5f, 1.5f)
-    val lightAngle = rememberGlassLightAngle()
+    val lightAngle = rememberGlassLightAngle(enabled = dockMaterial)
     val backdrop = LocalLiquidGlassBackdrop.current
     val capturedGlass = if (backdrop != null) {
         Modifier.drawBackdrop(
@@ -121,10 +121,13 @@ fun LiquidGlassSurface(
  * and remains at its resting angle when motion is disabled or battery saver is active.
  */
 @Composable
-private fun rememberGlassLightAngle(): () -> Float {
+private fun rememberGlassLightAngle(enabled: Boolean): () -> Float {
     val context = LocalContext.current
     val angle = remember { mutableFloatStateOf(45f) }
-    DisposableEffect(context) {
+    DisposableEffect(context, enabled) {
+        if (!enabled) {
+            onDispose { }
+        } else {
         val animationsEnabled = runCatching {
             Settings.Global.getFloat(
                 context.contentResolver,
@@ -154,6 +157,7 @@ private fun rememberGlassLightAngle(): () -> Float {
             }
             manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
             onDispose { manager.unregisterListener(listener) }
+        }
         }
     }
     return remember(angle) { { angle.floatValue } }
