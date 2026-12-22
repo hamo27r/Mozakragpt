@@ -660,12 +660,34 @@ private fun MozakraApp() {
 
 @Composable
 private fun AmbientBackdrop() {
+    // Slow, restrained light drift gives the captured backdrop real changing detail
+    // for the glass blur/refraction to react to without distracting from content.
+    val transition = rememberInfiniteTransition(label = "ambient-glass-light")
+    val drift by transition.animateFloat(
+        initialValue = -22f,
+        targetValue = 22f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 10_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient-light-drift"
+    )
+    val counterDrift by transition.animateFloat(
+        initialValue = 16f,
+        targetValue = -16f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 13_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient-light-counter-drift"
+    )
+
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.offset((-100).dp, 70.dp).size(280.dp).background(
+        Box(Modifier.offset(x = (-100f + drift).dp, y = 70.dp).size(280.dp).background(
             Brush.radialGradient(listOf(Ice.copy(.22f), Color.Transparent)), CircleShape))
-        Box(Modifier.align(Alignment.TopEnd).offset(100.dp, 250.dp).size(300.dp).background(
+        Box(Modifier.align(Alignment.TopEnd).offset(x = (100f + counterDrift).dp, y = 250.dp).size(300.dp).background(
             Brush.radialGradient(listOf(Violet.copy(.20f), Color.Transparent)), CircleShape))
-        Box(Modifier.align(Alignment.BottomCenter).offset(y = 110.dp).size(280.dp).background(
+        Box(Modifier.align(Alignment.BottomCenter).offset(x = drift.dp, y = 110.dp).size(280.dp).background(
             Brush.radialGradient(listOf(Aqua.copy(.15f), Color.Transparent)), CircleShape))
     }
 }
