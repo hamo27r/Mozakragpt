@@ -89,10 +89,10 @@ fun LiquidGlassSurface(
                 )
             },
             shadow = { Shadow.Default },
-            onDrawSurface = { drawRect(Color(0x66101B30)) }
+            onDrawSurface = { drawRect(Color(0x44101B30)) }
         )
     } else {
-        Modifier.background(Color(0xFF101B30))
+        Modifier.background(Color(0x44101B30))
     }
 
     Box(
