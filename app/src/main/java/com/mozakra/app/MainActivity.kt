@@ -2060,7 +2060,7 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
             ) {
                 Icon(Icons.Rounded.FileDownload, null)
                 Spacer(Modifier.width(6.dp))
-                Text(label("تصدير", "Export"))
+                Text(label("تصدير", "Export", arabic))
             }
             OutlinedButton(
                 onClick = { importFlashcardsLauncher.launch(arrayOf("application/json", "text/*")) },
@@ -2068,7 +2068,7 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
             ) {
                 Icon(Icons.Rounded.FileUpload, null)
                 Spacer(Modifier.width(6.dp))
-                Text(label("استيراد", "Import"))
+                Text(label("استيراد", "Import", arabic))
             }
         }
         if (sourceText.isNotBlank()) {
