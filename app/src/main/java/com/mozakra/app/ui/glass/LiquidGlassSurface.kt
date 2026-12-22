@@ -33,8 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -49,7 +47,7 @@ val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
  * Mozakra's shared glass surface foundation.
  *
  * Uses the vendored Kyant0 Backdrop v2 rendering pipeline for captured pixels,
- * GPU blur and AGSL lens refraction, then layers Mozakra's animated tint and rims.
+ * GPU blur and AGSL lens refraction, with a shader-lit specular edge and restrained neutral material tint.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -72,14 +70,14 @@ fun LiquidGlassSurface(
                     refractionHeight = (24f * intensity).dp.toPx(),
                     refractionAmount = (24f * intensity).dp.toPx(),
                     depthEffect = true,
-                    chromaticAberrationAmount = (0.08f * intensity).coerceIn(0f, 0.12f)
+                    chromaticAberrationAmount = 0f
                 )
             },
             highlight = {
                 Highlight(
-                    width = (1f * intensity).dp,
-                    blurRadius = (1f * intensity).dp,
-                    alpha = (0.58f * intensity).coerceIn(0f, 0.85f),
+                    width = (0.8f * intensity).dp,
+                    blurRadius = (0.4f * intensity).dp,
+                    alpha = (0.8f * intensity).coerceIn(0f, 1f),
                     style = HighlightStyle.Default(
                         angle = lightAngle(),
                         falloff = 1f,
@@ -88,18 +86,17 @@ fun LiquidGlassSurface(
                 )
             },
             shadow = { Shadow.Default },
-            onDrawSurface = { drawRect(Color(0x44101B30)) }
+            onDrawSurface = { drawRect(Color(0x47121212)) }
         )
     } else {
-        Modifier.background(Color(0x44101B30))
+        Modifier.background(Color(0x47121212))
     }
 
     Box(
         modifier = modifier
-            .shadow(26.dp, shape, clip = false, ambientColor = Color(0x664B8BCB), spotColor = Color(0x885B9ED8))
+            .shadow(12.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
             .clip(shape)
             .then(capturedGlass)
-            .exhaleSpecularRim(shape, intensity, phase, lightAngle)
     ) {
         Column(
             modifier = Modifier
