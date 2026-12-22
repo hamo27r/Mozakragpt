@@ -2625,7 +2625,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
         }
     }
 
-    fun applyStores(stores: Map<String, Map<String, Any>>): Boolean {
+    fun applyStores(stores: Map<String, Map<String, *>>): Boolean {
         return stores.all { (name, values) ->
             val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
             values.forEach { (key, value) ->
