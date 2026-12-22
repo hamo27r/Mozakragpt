@@ -67,19 +67,19 @@ fun LiquidGlassSurface(
             effects = {
                 // Saturation and a light frost precede the rounded-edge lens refraction.
                 colorControls(saturation = 1.5f)
-                blur((2f * intensity).dp.toPx())
+                blur((5f * intensity).dp.toPx())
                 lens(
                     refractionHeight = (24f * intensity).dp.toPx(),
-                    refractionAmount = (24f * intensity).dp.toPx(),
+                    refractionAmount = (34f * intensity).dp.toPx(),
                     depthEffect = true,
                     chromaticAberrationAmount = 0f
                 )
             },
             highlight = {
                 Highlight(
-                    width = (0.8f * intensity).dp,
-                    blurRadius = (0.4f * intensity).dp,
-                    alpha = (0.8f * intensity).coerceIn(0f, 1f),
+                    width = (0.5f * intensity).dp,
+                    blurRadius = (0.25f * intensity).dp,
+                    alpha = (0.7f * intensity).coerceIn(0f, 1f),
                     style = HighlightStyle.Default(
                         angle = lightAngle(),
                         falloff = 1f,
@@ -88,10 +88,10 @@ fun LiquidGlassSurface(
                 )
             },
             shadow = { Shadow.Default },
-            onDrawSurface = { drawRect(Color(0x47121212)) }
+            onDrawSurface = { drawRect(Color(0x23F2F2F7)) }
         )
     } else {
-        Modifier.background(Color(0x47121212))
+        Modifier.background(Color(0x4DF2F2F7))
     }
 
     Box(
