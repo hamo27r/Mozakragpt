@@ -3,6 +3,12 @@ package com.mozakra.app
 import android.os.Bundle
 import android.content.Intent
 import android.provider.OpenableColumns
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,9 +76,15 @@ private fun MozakraApp() {
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
+    var pdfText by remember { mutableStateOf("") }
+    var pdfLoading by remember { mutableStateOf(false) }
+    var pdfError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            pdfText = ""
+            pdfError = null
+            pdfLoading = true
             // Keep access to the chosen document after the picker closes or the app restarts.
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
@@ -89,8 +101,30 @@ private fun MozakraApp() {
                     }
             }.getOrNull()
             selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-document.pdf"
+            Thread {
+                val result = runCatching {
+                    PDFBoxResourceLoader.init(context.applicationContext)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        PDDocument.load(input).use { document ->
+                            PDFTextStripper().getText(document).take(30000)
+                        }
+                    } ?: throw IllegalStateException("Unable to open this PDF.")
+                }
+                Handler(Looper.getMainLooper()).post {
+                    pdfLoading = false
+                    result.onSuccess { extracted ->
+                        pdfText = extracted
+                        if (extracted.isBlank()) pdfError = "No selectable text was found. This PDF may contain scanned images."
+                    }.onFailure {
+                        pdfError = it.localizedMessage ?: "Could not read this PDF."
+                    }
+                }
+            }.start()
         } else {
             selectedPdf = null
+            pdfText = ""
+            pdfLoading = false
+            pdfError = null
         }
     }
 
@@ -144,7 +178,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
                             }
-                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { chatSent = true }, selectedPdf) { pdfPicker.launch(arrayOf("application/pdf")) }
+                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic)
                             "groups" -> GroupsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
@@ -587,7 +621,8 @@ private fun PlannerScreen(arabic: Boolean, completed: Set<Int>, onToggle: (Int, 
 
 @Composable
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
-                         sent: Boolean, onSend: () -> Unit, selectedPdf: String?, onPickPdf: () -> Unit) {
+                         sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
+                         pdfText: String, pdfLoading: Boolean, pdfError: String?, onPickPdf: () -> Unit) {
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
@@ -604,6 +639,20 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             if (selectedPdf != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(label("تم اختيار الملف: $selectedPdf", "Selected file: $selectedPdf", arabic), color = Mint, fontSize = 12.sp)
+            }
+            if (pdfLoading) {
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+                Text(label("جاري قراءة محتوى الملف...", "Reading document text...", arabic), color = Muted, fontSize = 12.sp)
+            }
+            if (pdfText.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(label("تم استخراج ${pdfText.length} حرف من الملف", "${pdfText.length} characters extracted", arabic), color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(pdfText.take(1800), color = Muted, fontSize = 12.sp, maxLines = 9, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            if (pdfError != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(pdfError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
             }
         }
         OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
