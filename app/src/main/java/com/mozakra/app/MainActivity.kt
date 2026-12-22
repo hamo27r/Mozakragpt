@@ -313,6 +313,13 @@ private fun MozakraApp() {
     var quizAnswer by remember { mutableIntStateOf(-1) }
     var quizChecked by remember { mutableStateOf(false) }
     var quizIndex by remember { mutableIntStateOf(0) }
+    val missedQuizPrefs = remember { context.getSharedPreferences("quiz_missed", Context.MODE_PRIVATE) }
+    var missedQuestionIds by remember {
+        mutableStateOf(missedQuizPrefs.getStringSet("question_ids", emptySet())
+            ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet())
+    }
+    var quizOrder by remember { mutableStateOf(quizQuestions.indices.toList()) }
+    var reviewingMissed by remember { mutableStateOf(false) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
     var pdfAnswer by remember { mutableStateOf("") }
@@ -431,12 +438,23 @@ private fun MozakraApp() {
                                     showFlashAnswer = false
                                 }
                             )
-                            "quiz" -> QuizScreen(arabic, quizIndex, quizAnswer, quizChecked,
+                            "quiz" -> QuizScreen(
+                                arabic, quizIndex, quizOrder, quizAnswer, quizChecked,
+                                missedQuestionIds.size, reviewingMissed,
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
+                                        val questionId = quizOrder[quizIndex]
                                         quizAttempts += 1
-                                        if (quizAnswer == quizQuestions[quizIndex].correctIndex) quizCorrect += 1
+                                        if (quizAnswer == quizQuestions[questionId].correctIndex) {
+                                            quizCorrect += 1
+                                            missedQuestionIds = missedQuestionIds - questionId
+                                        } else {
+                                            missedQuestionIds = missedQuestionIds + questionId
+                                        }
+                                        missedQuizPrefs.edit().putStringSet(
+                                            "question_ids", missedQuestionIds.map { it.toString() }.toSet()
+                                        ).apply()
                                         quizStatsPrefs.edit()
                                             .putInt("attempts", quizAttempts)
                                             .putInt("correct", quizCorrect)
@@ -445,10 +463,33 @@ private fun MozakraApp() {
                                     quizChecked = true
                                 },
                                 {
-                                    quizIndex = (quizIndex + 1) % quizQuestions.size
+                                    if (quizIndex >= quizOrder.lastIndex) {
+                                        quizOrder = quizQuestions.indices.toList()
+                                        reviewingMissed = false
+                                        quizIndex = 0
+                                    } else {
+                                        quizIndex += 1
+                                    }
                                     quizAnswer = -1
                                     quizChecked = false
-                                })
+                                },
+                                {
+                                    if (missedQuestionIds.isNotEmpty()) {
+                                        quizOrder = missedQuestionIds.sorted()
+                                        reviewingMissed = true
+                                        quizIndex = 0
+                                        quizAnswer = -1
+                                        quizChecked = false
+                                    }
+                                },
+                                {
+                                    quizOrder = quizQuestions.indices.toList()
+                                    reviewingMissed = false
+                                    quizIndex = 0
+                                    quizAnswer = -1
+                                    quizChecked = false
+                                }
+                            )
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
                                 onToggle = { task, checked ->
@@ -1001,21 +1042,31 @@ private val quizQuestions = listOf(
 private fun QuizScreen(
     arabic: Boolean,
     questionIndex: Int,
+    questionOrder: List<Int>,
     answer: Int,
     checked: Boolean,
+    missedCount: Int,
+    reviewingMissed: Boolean,
     select: (Int) -> Unit,
     check: () -> Unit,
-    next: () -> Unit
+    next: () -> Unit,
+    retryMissed: () -> Unit,
+    restartAll: () -> Unit
 ) {
-    val question = quizQuestions[questionIndex]
+    val question = quizQuestions[questionOrder[questionIndex]]
     val options = if (arabic) question.optionsArabic else question.optionsEnglish
     val correct = answer == question.correctIndex
     ScreenColumn {
-        Text(label("اختبار سريع · Biology", "Quick test · Biology", arabic), color = Aqua, fontSize = 13.sp)
-        Text(label("السؤال ${questionIndex + 1} من ${quizQuestions.size}", "Question ${questionIndex + 1} of ${quizQuestions.size}", arabic),
+        Text(label(if (reviewingMissed) "مراجعة الأسئلة الغلط" else "اختبار سريع · Biology",
+            if (reviewingMissed) "Review missed questions" else "Quick test · Biology", arabic), color = Aqua, fontSize = 13.sp)
+        Text(label("السؤال ${questionIndex + 1} من ${questionOrder.size}", "Question ${questionIndex + 1} of ${questionOrder.size}", arabic),
             color = Muted, fontSize = 12.sp)
+        if (missedCount > 0 && !reviewingMissed) {
+            Text(label("${missedCount} سؤال محتاج مراجعة", "${missedCount} questions to review", arabic),
+                color = Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
         LinearProgressIndicator(
-            progress = { (questionIndex + if (checked) 1 else 0).toFloat() / quizQuestions.size },
+            progress = { (questionIndex + if (checked) 1 else 0).toFloat() / questionOrder.size.coerceAtLeast(1) },
             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
             color = Aqua, trackColor = Color.White.copy(.1f)
         )
@@ -1045,10 +1096,21 @@ private fun QuizScreen(
             }
             Button(onClick = next, modifier = Modifier.fillMaxWidth()) {
                 Text(label(
-                    if (questionIndex == quizQuestions.lastIndex) "ابدأ الاختبار من جديد" else "السؤال التالي",
-                    if (questionIndex == quizQuestions.lastIndex) "Restart quiz" else "Next question",
+                    if (questionIndex == questionOrder.lastIndex) "إنهاء المراجعة" else "السؤال التالي",
+                    if (questionIndex == questionOrder.lastIndex) "Finish review" else "Next question",
                     arabic
                 ))
+            }
+            if (questionIndex == questionOrder.lastIndex) {
+                if (reviewingMissed) {
+                    OutlinedButton(onClick = restartAll, modifier = Modifier.fillMaxWidth()) {
+                        Text(label("العودة للاختبار الكامل", "Return to full quiz", arabic), color = White)
+                    }
+                } else if (missedCount > 0) {
+                    OutlinedButton(onClick = retryMissed, modifier = Modifier.fillMaxWidth()) {
+                        Text(label("راجع الأسئلة الغلط (${missedCount})", "Retry missed questions (${missedCount})", arabic), color = Aqua)
+                    }
+                }
             }
         } else {
             Button(onClick = check, enabled = answer >= 0, modifier = Modifier.fillMaxWidth()) {
