@@ -1240,7 +1240,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("أنشئ اختبارًا", "Create a test", arabic), Icons.Rounded.Quiz, "quiz"),
             Triple(label("راجع البطاقات", "Review flashcards", arabic), Icons.Rounded.Style, "flashcards"),
             Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner")
-            ,Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.EditNote, "notes")
+            ,Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
@@ -1450,7 +1450,7 @@ private fun NotesScreen(arabic: Boolean) {
                             color = White, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f))
                         IconButton(onClick = { persist(notes.filterIndexed { i, _ -> i != index }) }) {
-                            Icon(Icons.Rounded.DeleteOutline,
+                            Icon(Icons.Rounded.Delete,
                                 contentDescription = label("حذف", "Delete", arabic), tint = Muted)
                         }
                     }
