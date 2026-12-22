@@ -2664,7 +2664,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
             ) {
                 Icon(Icons.Rounded.FileDownload, null)
                 Spacer(Modifier.width(5.dp))
-                Text(label("تصدير", "Export"))
+                Text(label("تصدير", "Export", arabic))
             }
             OutlinedButton(
                 onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
@@ -2672,7 +2672,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
             ) {
                 Icon(Icons.Rounded.FileUpload, null)
                 Spacer(Modifier.width(5.dp))
-                Text(label("استعادة", "Restore"))
+                Text(label("استعادة", "Restore", arabic))
             }
         }
         Text(label(
@@ -2686,7 +2686,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
     pendingBackup?.let { backup ->
         AlertDialog(
             onDismissRequest = { pendingBackup = null },
-            title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore")) },
+            title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore", arabic)) },
             text = {
                 Text(label(
                     "الملف يحتوي على ${backup.entryCount} عنصرًا في ${backup.stores.size} أقسام. استعادة النسخة ستحل محل البيانات المحلية الحالية في هذه الأقسام. هل تريد المتابعة؟",
@@ -2717,11 +2717,11 @@ private fun LocalBackupSettings(arabic: Boolean) {
                         pendingBackup = null
                         (context as? ComponentActivity)?.recreate()
                     }
-                }) { Text(label("استعادة البيانات", "Restore data")) }
+                }) { Text(label("استعادة البيانات", "Restore data", arabic)) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingBackup = null }) {
-                    Text(label("إلغاء", "Cancel"))
+                    Text(label("إلغاء", "Cancel", arabic))
                 }
             }
         )
