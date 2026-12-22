@@ -79,9 +79,10 @@ fun LiquidGlassSurface(
             effects = {
                 // Saturation and a light frost precede the rounded-edge lens refraction.
                 colorControls(saturation = glassSpec.saturation)
-                // Keep Exhale's role-specific optical proportions while preserving Mozakra's lighter frost.
-                val blurScale = if (dockMaterial) 0.25f else 0.25f
-                blur((glassSpec.blurDp * blurScale * intensity).dp.toPx())
+                // Use each material role's authored blur and capture resolution.
+                // Small surfaces are sampled below full resolution to reduce GPU cost;
+                // the dock stays at full resolution so its moving edge remains crisp.
+                blur((glassSpec.blurDp * intensity).dp.toPx())
                 lens(
                     refractionHeight = (glassSpec.refractionHeightDp * intensity).dp.toPx(),
                     refractionAmount = (glassSpec.refractionAmountDp * intensity).dp.toPx(),
@@ -105,7 +106,8 @@ fun LiquidGlassSurface(
             shadow = { Shadow.Default },
             onDrawSurface = {
                 drawRect(materialTint)
-            }
+            },
+            backdropScale = glassSpec.backdropScale
         )
     } else {
         Modifier.background(materialTint)
