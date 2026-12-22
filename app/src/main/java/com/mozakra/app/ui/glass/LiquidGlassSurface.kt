@@ -72,7 +72,11 @@ fun LiquidGlassSurface(
                 lens(
                     refractionHeight = (24f * intensity).dp.toPx(),
                     refractionAmount = (18f * intensity).dp.toPx(),
-                    depthEffect = true
+                    depthEffect = true,
+                    // Subtle RGB dispersion at the curved rim reinforces the
+                    // optical edge without tinting the readable center.
+                    chromaticAberration = true,
+                    chromaticAberrationAmount = (0.16f * intensity).coerceIn(0.08f, 0.24f)
                 )
             },
             highlight = {
