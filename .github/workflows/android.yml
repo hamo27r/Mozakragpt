@@ -1,7 +1,7 @@
 name: Android Build
 on:
   push:
-    branches: [ "feature/liquid-glass-foundation", "fix/arabic-study-text-normalization" ]
+    branches: [ "feature/liquid-glass-foundation", "fix/arabic-study-text-normalization", "fix/focus-timer-expiry-race-v2" ]
   pull_request:
     branches: [ "feature/liquid-glass-foundation" ]
   workflow_dispatch:
