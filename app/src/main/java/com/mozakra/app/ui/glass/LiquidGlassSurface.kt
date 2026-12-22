@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +26,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+val LocalGlassIntensity = compositionLocalOf { 1f }
 
 /**
  * Mozakra's shared glass surface foundation.
@@ -40,6 +43,7 @@ fun LiquidGlassSurface(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(28.dp)
+    val intensity = LocalGlassIntensity.current.coerceIn(0.5f, 1.5f)
     val transition = rememberInfiniteTransition(label = "mozakra-glass")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -60,10 +64,10 @@ fun LiquidGlassSurface(
             Modifier.matchParentSize().background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFFBDEBFF).copy(alpha = .19f + .045f * phase),
-                        Color(0xFF638DBB).copy(alpha = .13f),
-                        Color(0xFF1B2C47).copy(alpha = .56f),
-                        Color(0xFF101B30).copy(alpha = .72f)
+                        Color(0xFFBDEBFF).copy(alpha = (.19f + .045f * phase) * intensity),
+                        Color(0xFF638DBB).copy(alpha = .13f * intensity),
+                        Color(0xFF1B2C47).copy(alpha = .56f * intensity),
+                        Color(0xFF101B30).copy(alpha = .72f * intensity)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(900f, 1200f)
@@ -75,8 +79,8 @@ fun LiquidGlassSurface(
                 Brush.linearGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = .035f + .045f * phase),
-                        Color(0xFF77DDF5).copy(alpha = .055f),
+                        Color.White.copy(alpha = (.035f + .045f * phase) * intensity),
+                        Color(0xFF77DDF5).copy(alpha = .055f * intensity),
                         Color.Transparent
                     ),
                     start = Offset(phase * 700f - 250f, 0f),
@@ -118,10 +122,10 @@ fun LiquidGlassSurface(
                     width = 1.dp,
                     brush = Brush.linearGradient(
                         listOf(
-                            Color.White.copy(.43f + .12f * phase),
-                            Color(0xFF9BDDF7).copy(.28f),
+                            Color.White.copy((.43f + .12f * phase) * intensity),
+                            Color(0xFF9BDDF7).copy(.28f * intensity),
                             Color.White.copy(.08f),
-                            Color(0xFF8DCBFF).copy(.18f)
+                            Color(0xFF8DCBFF).copy(.18f * intensity)
                         )
                     ),
                     shape = shape
