@@ -15,6 +15,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import android.content.Intent
 import android.provider.OpenableColumns
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -1079,6 +1081,17 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
                          pdfSummary: String, onSummarize: () -> Unit, onPickPdf: () -> Unit) {
+    val context = LocalContext.current
+    var ttsReady by remember { mutableStateOf(false) }
+    val textToSpeech = remember(context) {
+        TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+    DisposableEffect(textToSpeech) {
+        onDispose {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
+    }
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
@@ -1131,6 +1144,24 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                     Text(label("ملخص أولي من محتوى الملف", "Quick summary from document text", arabic),
                         color = Aqua, fontWeight = FontWeight.Bold)
                     Text(pdfSummary, color = White, fontSize = 13.sp)
+                    Button(
+                        onClick = {
+                            val languageResult = textToSpeech.setLanguage(if (arabic) Locale("ar") else Locale.US)
+                            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                textToSpeech.language = Locale.getDefault()
+                            }
+                            textToSpeech.speak(pdfSummary, TextToSpeech.QUEUE_FLUSH, null, "mozakra-summary")
+                        },
+                        enabled = ttsReady,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.VolumeUp, contentDescription = label("استمع للملخص", "Listen to summary", arabic))
+                        Spacer(Modifier.width(8.dp))
+                        Text(label("استمع للملخص", "Listen to summary", arabic))
+                    }
+                    Text(label("الصوت يستخدم محرك تحويل النص إلى كلام الموجود على جهازك.", "Audio uses the text-to-speech engine available on your device.", arabic),
+                        color = Muted, fontSize = 11.sp)
                     Text(label("ملخص آلي محلي يعتمد على تكرار الكلمات والجمل، وليس تلخيصًا بالذكاء الاصطناعي.", "A local extractive summary based on sentence and term frequency, not an AI-generated summary.", arabic),
                         color = Muted, fontSize = 11.sp)
                 }
