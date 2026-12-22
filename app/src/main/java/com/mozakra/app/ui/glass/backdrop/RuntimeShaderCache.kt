@@ -9,13 +9,17 @@
  */
 package com.mozakra.app.ui.glass.backdrop
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import org.intellij.lang.annotations.Language
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 sealed interface RuntimeShaderCache {
 
     fun obtainRuntimeShader(key: String, @Language("AGSL") string: String): RuntimeShader
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class RuntimeShaderCacheImpl : RuntimeShaderCache {
 
     private val runtimeShaders = mutableMapOf<String, RuntimeShader>()
