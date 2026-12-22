@@ -115,6 +115,38 @@ fun LiquidGlassSurface(
                 )
             )
         )
+        // Soft localized light blooms create the curved, illuminated glass edge.
+        // They remain subtle so text contrast is preserved across dark backgrounds.
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFBFEAFF).copy(alpha = .16f * intensity),
+                            Color(0xFF8CCBFF).copy(alpha = .055f * intensity),
+                            Color.Transparent
+                        ),
+                        center = Offset(0f, 0f),
+                        radius = 520f
+                    )
+                )
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF77DDF5).copy(alpha = .10f * intensity),
+                            Color(0xFF7C9EFF).copy(alpha = .035f * intensity),
+                            Color.Transparent
+                        ),
+                        center = Offset(900f, 1200f),
+                        radius = 460f
+                    )
+                )
+        )
         Box(
             Modifier
                 .align(Alignment.TopStart)
