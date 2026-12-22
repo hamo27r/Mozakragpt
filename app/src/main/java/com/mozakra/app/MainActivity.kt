@@ -17,6 +17,7 @@ import android.content.Intent
 import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import android.net.Uri
@@ -397,6 +398,7 @@ private fun MozakraApp() {
                                         "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
                                         "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
                                         "notes" -> label("ملاحظاتي", "My notes", arabic)
+                                        "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
                                         "profile" -> label("حسابي", "My account", arabic)
                                         else -> "Mozakra"
                                     },
@@ -475,6 +477,7 @@ private fun MozakraApp() {
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
                             "notes" -> NotesScreen(arabic)
+                            "focus" -> FocusTimerScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
@@ -1239,8 +1242,9 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("اسأل عن محاضرتك", "Ask your lecture", arabic), Icons.Rounded.Psychology, "pdf"),
             Triple(label("أنشئ اختبارًا", "Create a test", arabic), Icons.Rounded.Quiz, "quiz"),
             Triple(label("راجع البطاقات", "Review flashcards", arabic), Icons.Rounded.Style, "flashcards"),
-            Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner")
-            ,Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes")
+            Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner"),
+            Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes"),
+            Triple(label("مؤقت التركيز", "Focus timer", arabic), Icons.Rounded.Timer, "focus")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
@@ -1254,6 +1258,118 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
         }
         Text(label("تنبيه: الأدوات تفتح وظائف التطبيق الحالية. توليد الشرح والملخصات بالذكاء الاصطناعي ومزامنة الحساب لم يتم توصيلهما بعد.", "These shortcuts open existing app tools. AI-generated explanations, summaries and account sync are not connected yet.", arabic),
             color = Muted, fontSize = 12.sp)
+    }
+}
+
+
+@Composable
+private fun FocusTimerScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("focus_timer", Context.MODE_PRIVATE) }
+    var selectedMinutes by remember { mutableIntStateOf(25) }
+    var remainingSeconds by remember { mutableIntStateOf(25 * 60) }
+    var isRunning by remember { mutableStateOf(false) }
+    var sessions by remember { mutableIntStateOf(prefs.getInt("sessions", 0)) }
+    var totalMinutes by remember { mutableIntStateOf(prefs.getInt("total_minutes", 0)) }
+
+    LaunchedEffect(isRunning, remainingSeconds) {
+        if (isRunning) {
+            if (remainingSeconds > 0) {
+                delay(1000L)
+                remainingSeconds -= 1
+            } else {
+                isRunning = false
+                sessions += 1
+                totalMinutes += selectedMinutes
+                prefs.edit()
+                    .putInt("sessions", sessions)
+                    .putInt("total_minutes", totalMinutes)
+                    .apply()
+                remainingSeconds = selectedMinutes * 60
+            }
+        }
+    }
+
+    val timeText = String.format(Locale.US, "%02d:%02d",
+        remainingSeconds / 60, remainingSeconds % 60)
+    val progress = remainingSeconds / (selectedMinutes * 60f)
+
+    ScreenColumn {
+        Text(label("جلسة تركيز بدون تشتيت", "A distraction-free focus session", arabic),
+            color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text(label("اختار مدة مناسبة، ابدأ المذاكرة، وخد راحة بعد انتهاء الجلسة.",
+            "Choose a duration, focus on studying, then take a break when the session ends.", arabic),
+            color = Muted, fontSize = 13.sp)
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("مدة الجلسة", "Session length", arabic),
+                color = Aqua, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()) {
+                listOf(15, 25, 45).forEach { minutes ->
+                    FilterChip(
+                        selected = selectedMinutes == minutes,
+                        onClick = {
+                            if (!isRunning) {
+                                selectedMinutes = minutes
+                                remainingSeconds = minutes * 60
+                            }
+                        },
+                        label = { Text("$minutes ${label("دقيقة", "min", arabic)}") },
+                        enabled = !isRunning
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(timeText, color = White, fontSize = 54.sp, fontWeight = FontWeight.Bold)
+            }
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                color = Aqua,
+                trackColor = Color.White.copy(.12f)
+            )
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = { isRunning = !isRunning },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label(if (isRunning) "إيقاف مؤقت" else "ابدأ التركيز",
+                    if (isRunning) "Pause" else "Start focus", arabic))
+            }
+            OutlinedButton(
+                onClick = {
+                    isRunning = false
+                    remainingSeconds = selectedMinutes * 60
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إعادة ضبط الجلسة", "Reset session", arabic), color = White)
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("إحصائيات تركيزك على هذا الجهاز", "Your focus stats on this device",
+                arabic), color = White, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("$sessions", color = Aqua, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(label("جلسة مكتملة", "Sessions completed", arabic),
+                        color = Muted, fontSize = 12.sp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("$totalMinutes", color = Mint, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(label("دقيقة تركيز", "Focus minutes", arabic),
+                        color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        Text(label("المؤقت يعمل داخل التطبيق فقط؛ لا يرسل إشعارات عند إغلاق التطبيق.",
+            "The timer runs inside the app and does not send notifications after the app is closed.", arabic),
+            color = Muted, fontSize = 11.sp)
     }
 }
 
