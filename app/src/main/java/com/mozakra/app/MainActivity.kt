@@ -1219,24 +1219,96 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
 
 @Composable
 private fun GroupsScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("study_community", Context.MODE_PRIVATE) }
+    var completedDays by remember {
+        mutableStateOf((1..7).filter { prefs.getBoolean("challenge_day_$it", false) }.toSet())
+    }
+    val groups = listOf(
+        label("مجموعة Anatomy", "Anatomy study group", arabic),
+        label("مجموعة Foundation", "Foundation study group", arabic)
+    )
     ScreenColumn {
-        Text(label("مجتمع المذاكرة", "Study community", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(label("مجتمع المذاكرة", "Study community", arabic),
+            color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Groups, null, tint = Mint, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
-            Text(label("ذاكروا مع بعض", "Learn together", arabic), color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Text(label("مجموعات حسب المادة، مشاركة الملخصات، تحديات أسبوعية ولوحة إنجازات.", "Subject groups, shared notes, weekly challenges and leaderboards.", arabic),
+            Text(label("ذاكروا مع بعض", "Learn together", arabic),
+                color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Text(label("المشاركة والدعوات تعمل من خلال تطبيقات المشاركة على جهازك. المجموعات المتزامنة ولوحة المتصدرين تحتاج خدمة حسابات وخادمًا، ولم يتم تفعيلهما بعد.",
+                "Invites can be shared through apps on your device. Live groups and leaderboards require an account service and backend, which are not enabled yet.", arabic),
                 color = Muted, fontSize = 13.sp)
         }
-        listOf(
-            label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
-            label("مجموعة Anatomy", "Anatomy group", arabic),
-            label("مجموعة Foundation", "Foundation group", arabic)
-        ).forEach { item ->
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
+                color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(label("${completedDays.size} من 7 أيام مكتملة", "${completedDays.size} of 7 days completed", arabic),
+                color = Aqua, fontSize = 13.sp)
+            LinearProgressIndicator(
+                progress = { completedDays.size / 7f },
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                color = Mint, trackColor = Color.White.copy(.1f)
+            )
+            (1..7).forEach { day ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = day in completedDays,
+                        onCheckedChange = { checked ->
+                            completedDays = if (checked) completedDays + day else completedDays - day
+                            prefs.edit().putBoolean("challenge_day_$day", checked).apply()
+                        },
+                        colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted)
+                    )
+                    Text(
+                        if (arabic) "اليوم $day · ذاكر وراجع تقدمك" else "Day $day · Study and review your progress",
+                        color = White
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    val message = if (arabic)
+                        "أنا أنفذ تحدي Mozakra للمذاكرة لمدة 7 أيام. أنجزت ${completedDays.size} من 7 أيام. انضم وابدأ تحديك!"
+                    else
+                        "I'm doing the 7-day Mozakra study challenge. I've completed ${completedDays.size} of 7 days. Join me and start your challenge!"
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, message)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, label("مشاركة التحدي", "Share challenge", arabic)))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Share, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("مشاركة تقدم التحدي", "Share challenge progress", arabic))
+            }
+        }
+        groups.forEachIndexed { index, group ->
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item, color = White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    OutlinedButton(onClick = {}) { Text(label("قريباً", "Soon", arabic), color = Ice) }
+                    Icon(Icons.Rounded.Groups, null, tint = if (index == 0) Ice else Violet)
+                    Spacer(Modifier.width(10.dp))
+                    Text(group, color = White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val message = if (arabic)
+                            "دعوة مذاكرة من Mozakra: ${group}. تواصل معي للانضمام ومشاركة الملاحظات."
+                        else
+                            "Mozakra study invitation: ${group}. Contact me to coordinate and share notes."
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, message)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, label("إرسال دعوة", "Send invite", arabic)))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Send, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("مشاركة دعوة", "Share invite", arabic))
                 }
             }
         }
