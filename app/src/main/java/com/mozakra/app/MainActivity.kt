@@ -3,8 +3,11 @@ package com.mozakra.app
 import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
+import com.mozakra.app.ui.glass.LocalHazeState
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import android.os.Bundle
 import android.content.Context
@@ -490,11 +493,15 @@ private fun MozakraApp() {
             // Glass surfaces sample this layer, so blur/refraction bend the pixels
             // behind each surface instead of rendering a translucent flat tint.
             val glassBackdrop = rememberLayerBackdrop()
+            val hazeState = rememberHazeState()
             Box(Modifier.fillMaxSize().background(Night)) {
-                Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
+                Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop).hazeSource(hazeState)) {
                     AmbientBackdrop()
                 }
-                CompositionLocalProvider(LocalLiquidGlassBackdrop provides glassBackdrop) {
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides glassBackdrop,
+                    LocalHazeState provides hazeState
+                ) {
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
