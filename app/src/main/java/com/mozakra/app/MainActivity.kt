@@ -690,8 +690,13 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                 Text(label("جاري قراءة محتوى الملف...", "Reading document text...", arabic), color = Muted, fontSize = 12.sp)
             }
             if (pdfText.isNotBlank()) {
+                val sourcePages = Regex("\\[صفحة (\\d+)\\]").findAll(pdfText)
+                    .mapNotNull { it.groupValues.getOrNull(1)?.toIntOrNull() }
+                    .distinct().count()
                 Spacer(Modifier.height(12.dp))
-                Text(label("تم استخراج ${pdfText.length} حرف من الملف", "${pdfText.length} characters extracted", arabic), color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(label("تم استخراج \${pdfText.length} حرف من الملف · \${sourcePages} صفحة بها نص", "\${pdfText.length} characters extracted · \${sourcePages} text pages", arabic),
+                    color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(label("معاينة من بداية الملف:", "Preview from the beginning:", arabic), color = Ice, fontSize = 11.sp)
                 Text(pdfText.take(1800), color = Muted, fontSize = 12.sp, maxLines = 9, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             if (pdfError != null) {
