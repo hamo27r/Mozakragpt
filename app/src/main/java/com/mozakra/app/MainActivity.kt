@@ -3,6 +3,7 @@ package com.mozakra.app
 import android.os.Bundle
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -247,6 +248,39 @@ private fun buildLocalPdfSummary(text: String): String {
     }.joinToString("\n\n")
 }
 
+private fun extractImageText(context: Context, uri: Uri): PdfReadResult {
+    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        ?: throw IllegalStateException("Could not decode the selected image.")
+    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    var tess: TessBaseAPI? = null
+    var arabicUnavailable = false
+    return try {
+        val latinText = runCatching {
+            Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text.trim()
+        }.getOrDefault("")
+        val arabicText = runCatching {
+            val api = TessBaseAPI().also {
+                val root = ensureArabicTessdata(context.applicationContext)
+                if (!it.init(root.absolutePath + File.separator, "ara")) {
+                    it.recycle()
+                    throw IllegalStateException("Could not initialize Arabic OCR.")
+                }
+                tess = it
+            }
+            api.setImage(bitmap)
+            api.getUTF8Text().orEmpty().trim()
+        }.onFailure { arabicUnavailable = true }.getOrDefault("")
+        val hasArabic = arabicText.count { it in '\\u0600'..'\\u06FF' } >= 3
+        val combined = listOf(latinText, arabicText.takeIf { hasArabic })
+            .filterNotNull().filter { it.isNotBlank() }.distinct().joinToString("\\n")
+        PdfReadResult(if (combined.isBlank()) "" else "[صفحة 1][OCR]\\n$combined", arabicUnavailable)
+    } finally {
+        runCatching { recognizer.close() }
+        runCatching { tess?.recycle() }
+        bitmap.recycle()
+    }
+}
+
 private fun searchPdfPassages(text: String, question: String): String {
     val normalizedQuestion = question.lowercase()
         .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
@@ -374,6 +408,44 @@ private fun MozakraApp() {
             pdfText = ""
             pdfLoading = false
             pdfError = null
+        }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pdfText = ""
+            pdfAnswer = ""
+            pdfSummary = ""
+            chatSent = false
+            pdfError = null
+            pdfLoading = true
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val displayName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (column >= 0) cursor.getString(column) else null
+                        } else null
+                    }
+            }.getOrNull()
+            selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-image"
+            Thread {
+                val result = runCatching { extractImageText(context.applicationContext, uri) }
+                Handler(Looper.getMainLooper()).post {
+                    pdfLoading = false
+                    result.onSuccess { readResult ->
+                        pdfText = readResult.text
+                        if (readResult.text.isBlank()) {
+                            pdfError = "لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح."
+                        } else if (readResult.ocrUnavailable) {
+                            pdfError = "تم استخراج النص المتاح، لكن قد لا يكون OCR العربي جاهزًا بعد."
+                        }
+                    }.onFailure { pdfError = it.localizedMessage ?: "Could not read this image." }
+                }
+            }.start()
         }
     }
 
@@ -518,7 +590,8 @@ private fun MozakraApp() {
                                 { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
                                 pdfSummary,
-                                { pdfSummary = buildLocalPdfSummary(pdfText) }
+                                { pdfSummary = buildLocalPdfSummary(pdfText) },
+                                { imagePicker.launch(arrayOf("image/*")) }
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
@@ -1200,7 +1273,8 @@ private fun PlannerScreen(
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
-                         pdfSummary: String, onSummarize: () -> Unit, onPickPdf: () -> Unit) {
+                         pdfSummary: String, onSummarize: () -> Unit,
+                         onPickImage: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
     val textToSpeech = remember(context) {
@@ -1217,13 +1291,18 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text(label("اسأل محاضرتك", "Ask your lecture", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("ارفع ملفك الدراسي ثم اسأل عنه. الصفحات المصوّرة يمكن قراءتها بـ OCR عربي وإنجليزي؛ تنزيل نموذج العربية يحتاج اتصالًا بالإنترنت أول مرة. إجابات الذكاء الاصطناعي ما زالت ضمن التطوير.", "Upload a study file and ask questions about it. Scanned pages can use Arabic and English OCR; the Arabic model needs internet access for its first download. AI answers are still under development.", arabic),
+            Text(label("ارفع ملف PDF أو صورة من ملاحظاتك. استخراج النص يدعم OCR عربي وإنجليزي؛ تنزيل نموذج العربية يحتاج اتصالًا بالإنترنت أول مرة. إجابات الذكاء الاصطناعي ما زالت ضمن التطوير.", "Upload a PDF or an image of your notes. Text extraction supports Arabic and English OCR; the Arabic model needs internet access for its first download. AI answers are still under development.", arabic),
                 color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = onPickPdf, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.CloudUpload, null)
+                Icon(Icons.Rounded.PictureAsPdf, null)
                 Spacer(Modifier.width(8.dp))
                 Text(label("اختيار ملف PDF", "Choose PDF", arabic))
+            }
+            OutlinedButton(onClick = onPickImage, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Image, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("استخراج النص من صورة", "Extract text from image", arabic))
             }
             if (selectedPdf != null) {
                 Spacer(Modifier.height(8.dp))
