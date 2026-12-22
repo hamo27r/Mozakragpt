@@ -89,6 +89,23 @@ private val White = Color(0xFFF5F8FF)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
+private fun recordStudyActivity(context: Context) {
+    val prefs = context.getSharedPreferences("study_community", Context.MODE_PRIVATE)
+    val today = java.time.LocalDate.now().toEpochDay()
+    val existing = prefs.getStringSet("activity_days", emptySet())
+        ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
+    val updated = StudyActivityTracker.recordDay(existing, today)
+    prefs.edit().putStringSet("activity_days", updated.map { it.toString() }.toSet()).apply()
+}
+
+private fun loadTopicPerformance(prefs: android.content.SharedPreferences): Map<String, TopicPerformance> =
+    prefs.getStringSet("topics", emptySet()).orEmpty().associateWith { topic ->
+        TopicPerformance(
+            attempts = prefs.getInt("attempts_$topic", 0).coerceAtLeast(0),
+            correct = prefs.getInt("correct_$topic", 0).coerceAtLeast(0)
+        )
+    }
+
 private data class PdfReadResult(
     val text: String,
     val ocrUnavailable: Boolean
@@ -350,6 +367,8 @@ private fun MozakraApp() {
     val quizStatsPrefs = remember { context.getSharedPreferences("quiz_stats", Context.MODE_PRIVATE) }
     var quizAttempts by remember { mutableIntStateOf(quizStatsPrefs.getInt("attempts", 0)) }
     var quizCorrect by remember { mutableIntStateOf(quizStatsPrefs.getInt("correct", 0)) }
+    val topicStatsPrefs = remember { context.getSharedPreferences("quiz_topic_stats", Context.MODE_PRIVATE) }
+    var topicPerformance by remember { mutableStateOf(loadTopicPerformance(topicStatsPrefs)) }
     var quizAnswer by remember { mutableIntStateOf(-1) }
     var quizChecked by remember { mutableStateOf(false) }
     var quizIndex by remember { mutableIntStateOf(0) }
@@ -544,6 +563,7 @@ private fun MozakraApp() {
                                             "planner" -> label("خطة المذاكرة", "Study plan", arabic)
                                             "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
                                             "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
+                                            "compare" -> label("قارن محاضرتين", "Compare lectures", arabic)
                                             "notes" -> label("ملاحظاتي", "My notes", arabic)
                                             "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
                                             "mycards" -> label("بطاقاتي", "My flashcards", arabic)
@@ -573,7 +593,8 @@ private fun MozakraApp() {
                             "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
                             "progress" -> ProgressScreen(
                                 arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
-                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect
+                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect,
+                                topicPerformance
                             )
                             "settings" -> SettingsScreen(
                                 arabic, Modifier.weight(1f), glassIntensity,
@@ -592,6 +613,7 @@ private fun MozakraApp() {
                                 { showFlashAnswer = !showFlashAnswer },
                                 { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false },
                                 { intervalMillis ->
+                                    recordStudyActivity(context)
                                     val dueAt = System.currentTimeMillis() + intervalMillis
                                     reviewPrefs.edit().putLong("due_$flashIndex", dueAt).apply()
                                     flashDueTimes = flashDueTimes + (flashIndex to dueAt)
@@ -637,9 +659,21 @@ private fun MozakraApp() {
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
+                                        recordStudyActivity(context)
                                         val questionId = quizOrder[quizIndex]
+                                        val currentQuestion = activeQuizQuestions[questionId]
+                                        val wasCorrect = quizAnswer == currentQuestion.correctIndex
+                                        topicPerformance = StudyAnalytics.recordAttempt(
+                                            topicPerformance, currentQuestion.topic, wasCorrect
+                                        )
+                                        val topicResult = topicPerformance.getValue(currentQuestion.topic)
+                                        topicStatsPrefs.edit()
+                                            .putStringSet("topics", topicPerformance.keys)
+                                            .putInt("attempts_${currentQuestion.topic}", topicResult.attempts)
+                                            .putInt("correct_${currentQuestion.topic}", topicResult.correct)
+                                            .apply()
                                         quizAttempts += 1
-                                        if (quizAnswer == activeQuizQuestions[questionId].correctIndex) {
+                                        if (wasCorrect) {
                                             quizCorrect += 1
                                             if (!sourceQuizActive) missedQuestionIds = missedQuestionIds - questionId
                                         } else if (!sourceQuizActive) {
@@ -694,6 +728,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
                                 onToggle = { task, checked ->
+                                    if (checked) recordStudyActivity(context)
                                     completedTasks = if (checked) completedTasks + task else completedTasks - task
                                     plannerPrefs.edit().putStringSet("completed", completedTasks).apply()
                                 },
@@ -727,7 +762,7 @@ private fun MozakraApp() {
                                 arabic, chatText,
                                 { chatText = it; chatSent = false; pdfAnswer = "" },
                                 chatSent,
-                                { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
+                                { recordStudyActivity(context); pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
                                 pdfSummary,
                                 { pdfSummary = buildLocalPdfSummary(pdfText) },
@@ -736,9 +771,10 @@ private fun MozakraApp() {
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
+                            "compare" -> CompareLecturesScreen(arabic)
                             "notes" -> NotesScreen(arabic)
                             "focus" -> FocusTimerScreen(arabic)
-                            "mycards" -> MyFlashcardsScreen(arabic)
+                            "mycards" -> MyFlashcardsScreen(arabic, pdfText)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
@@ -1040,7 +1076,8 @@ private fun ProgressScreen(
     taskTotal: Int,
     reviewedCards: Int,
     quizAttempts: Int,
-    quizCorrect: Int
+    quizCorrect: Int,
+    topicPerformance: Map<String, TopicPerformance>
 ) {
     val context = LocalContext.current
     val focusPrefs = remember { context.getSharedPreferences("focus_timer", Context.MODE_PRIVATE) }
@@ -1084,6 +1121,28 @@ private fun ProgressScreen(
             LinearProgressIndicator(progress = { reviewedCards / flashQuestions.size.toFloat() },
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Violet, trackColor = Color.White.copy(.1f))
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("الأداء حسب المادة", "Performance by topic", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            val weakest = StudyAnalytics.weakestTopics(topicPerformance, 5)
+            if (weakest.isEmpty()) {
+                Text(label("ابدأ حل الاختبارات لتجميع بيانات كل مادة.", "Complete quizzes to build topic-level performance data.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            } else {
+                weakest.forEach { (topic, performance) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(topic, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("${performance.correct} / ${performance.attempts} correct",
+                                color = Muted, fontSize = 11.sp)
+                        }
+                        Text("${performance.accuracyPercent}%",
+                            color = if (performance.accuracyPercent < 60) Violet else Aqua,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet)
@@ -1194,7 +1253,8 @@ private data class QuizQuestion(
     val correctIndex: Int,
     val explanationArabic: String,
     val explanationEnglish: String,
-    val sourcePage: String? = null
+    val sourcePage: String? = null,
+    val topic: String = "General"
 )
 
 private val quizQuestions = listOf(
@@ -1203,70 +1263,80 @@ private val quizQuestions = listOf(
         listOf("إنتاج الطاقة ATP", "تخزين المعلومات الوراثية", "تصنيع البروتين", "تكوين الغشاء الخلوي"),
         listOf("ATP production", "Genetic information storage", "Protein synthesis", "Cell membrane formation"),
         0, "الميتوكوندريا موقع رئيسي لإنتاج ATP عبر التنفس الخلوي.",
-        "Mitochondria are a major site of ATP production through cellular respiration."
+        "Mitochondria are a major site of ATP production through cellular respiration.",
+        topic = "Cell Biology"
     ),
     QuizQuestion(
         "أي عضية مسؤولة عن تصنيع البروتين؟", "Which organelle is responsible for protein synthesis?",
         listOf("جهاز جولجي", "الريبوسومات", "الليسوسومات", "الميتوكوندريا"),
         listOf("Golgi apparatus", "Ribosomes", "Lysosomes", "Mitochondria"),
         1, "الريبوسومات تترجم mRNA لتكوين سلاسل عديد الببتيد.",
-        "Ribosomes translate mRNA to build polypeptide chains."
+        "Ribosomes translate mRNA to build polypeptide chains.",
+        topic = "Cell Biology"
     ),
     QuizQuestion(
         "ما الوحدة الوظيفية الأساسية للكلية؟", "What is the functional unit of the kidney?",
         listOf("الحويصلة الهوائية", "العصبون", "النفرون", "الفصيص الكبدي"),
         listOf("Alveolus", "Neuron", "Nephron", "Hepatic lobule"),
         2, "النفرون هو الوحدة التي ترشح الدم وتساهم في تكوين البول.",
-        "The nephron is the functional unit that filters blood and forms urine."
+        "The nephron is the functional unit that filters blood and forms urine.",
+        topic = "Physiology"
     ),
     QuizQuestion(
         "أي نوع من الروابط يصل الأحماض الأمينية؟", "Which bond links amino acids?",
         listOf("رابطة هيدروجينية", "رابطة أيونية", "رابطة جليكوسيدية", "رابطة ببتيدية"),
         listOf("Hydrogen bond", "Ionic bond", "Glycosidic bond", "Peptide bond"),
         3, "الرابطة الببتيدية تتكون بين مجموعة الكربوكسيل ومجموعة الأمين.",
-        "A peptide bond forms between the carboxyl and amino groups."
+        "A peptide bond forms between the carboxyl and amino groups.",
+        topic = "Biochemistry"
     ),
     QuizQuestion(
         "أي خلايا تكوّن الميالين في الجهاز العصبي المركزي؟", "Which cells form myelin in the CNS?",
         listOf("خلايا شوان", "الخلايا قليلة التغصن", "الخلايا النجمية", "الخلايا الدبقية الصغيرة"),
         listOf("Schwann cells", "Oligodendrocytes", "Astrocytes", "Microglia"),
         1, "الخلايا قليلة التغصن تكوّن الميالين في المركزي، وخلايا شوان في الطرفي.",
-        "Oligodendrocytes form myelin in the CNS; Schwann cells do so in the PNS."
+        "Oligodendrocytes form myelin in the CNS; Schwann cells do so in the PNS.",
+        topic = "Neurohistology"
     ),
     QuizQuestion(
         "ما الشكل المميز لكرات الدم الحمراء الطبيعية؟", "What is the typical shape of a normal red blood cell?",
         listOf("كروية بالكامل", "مكعبة", "قرص ثنائي التقعر", "مغزلية"),
         listOf("Perfectly spherical", "Cuboidal", "Biconcave disc", "Spindle-shaped"),
         2, "الشكل ثنائي التقعر يزيد مساحة السطح ويساعد على مرونة الخلية.",
-        "The biconcave shape increases surface area and helps cell flexibility."
+        "The biconcave shape increases surface area and helps cell flexibility.",
+        topic = "Histology"
     ),
     QuizQuestion(
         "ما التركيب الذي يربط خلايا عضلة القلب ميكانيكيًا وكهربائيًا؟", "What structure connects cardiac muscle cells mechanically and electrically?",
         listOf("الأقراص المقحمة", "الزغيبات الدقيقة", "الأهداب", "الغشاء القاعدي"),
         listOf("Intercalated discs", "Microvilli", "Cilia", "Basement membrane"),
         0, "الأقراص المقحمة تحتوي وصلات تساعد على تماسك الخلايا وانتقال الإشارات.",
-        "Intercalated discs contain junctions that support adhesion and electrical coupling."
+        "Intercalated discs contain junctions that support adhesion and electrical coupling.",
+        topic = "Histology"
     ),
     QuizQuestion(
         "ما المرحلة الجنينية التي تسبق الانغراس عادةً؟", "Which embryonic stage normally precedes implantation?",
         listOf("اللاقحة فقط", "الجاسترولا", "النيورولا", "الكيسة الأريمية"),
         listOf("Zygote only", "Gastrula", "Neurula", "Blastocyst"),
         3, "تصل الكيسة الأريمية إلى بطانة الرحم وتبدأ عملية الانغراس.",
-        "The blastocyst reaches the uterine lining and begins implantation."
+        "The blastocyst reaches the uterine lining and begins implantation.",
+        topic = "Embryology"
     ),
     QuizQuestion(
         "كيف تعمل الإنزيمات على سرعة التفاعل؟", "How do enzymes increase reaction rates?",
         listOf("ترفع طاقة التنشيط", "تخفض طاقة التنشيط", "تستهلك النواتج", "تغير الاتزان النهائي"),
         listOf("Raise activation energy", "Lower activation energy", "Consume products", "Change the final equilibrium"),
         1, "الإنزيمات تخفض طاقة التنشيط دون أن تُستهلك في التفاعل.",
-        "Enzymes lower activation energy without being consumed by the reaction."
+        "Enzymes lower activation energy without being consumed by the reaction.",
+        topic = "Biochemistry"
     ),
     QuizQuestion(
         "أي عملية تنقل الجزيئات مع تدرج التركيز دون استهلاك ATP مباشرة؟", "Which process moves molecules down a concentration gradient without directly using ATP?",
         listOf("النقل النشط الأولي", "الإخراج الخلوي", "الانتشار البسيط", "مضخة الصوديوم والبوتاسيوم"),
         listOf("Primary active transport", "Exocytosis", "Simple diffusion", "Sodium-potassium pump"),
         2, "الانتشار البسيط نقل سلبي يحدث مع تدرج التركيز.",
-        "Simple diffusion is passive transport down a concentration gradient."
+        "Simple diffusion is passive transport down a concentration gradient.",
+        topic = "Physiology"
     )
 )
 
@@ -1701,6 +1771,179 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
 }
 
 @Composable
+private fun CompareLecturesScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    var firstName by remember { mutableStateOf<String?>(null) }
+    var secondName by remember { mutableStateOf<String?>(null) }
+    var firstText by remember { mutableStateOf("") }
+    var secondText by remember { mutableStateOf("") }
+    var firstLoading by remember { mutableStateOf(false) }
+    var secondLoading by remember { mutableStateOf(false) }
+    var firstError by remember { mutableStateOf<String?>(null) }
+    var secondError by remember { mutableStateOf<String?>(null) }
+    var comparison by remember { mutableStateOf<LectureComparison?>(null) }
+
+    fun loadDocument(uri: Uri, first: Boolean) {
+        if (first) {
+            firstLoading = true
+            firstError = null
+            firstText = ""
+            firstName = null
+        } else {
+            secondLoading = true
+            secondError = null
+            secondText = ""
+            secondName = null
+        }
+        comparison = null
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) cursor.getString(index) else null
+                    } else null
+                }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: label("ملف دراسي", "Study document", arabic)
+
+        Thread {
+            val result = runCatching {
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                if (mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)) {
+                    extractPdfText(context.applicationContext, uri)
+                } else {
+                    extractPlainText(context.applicationContext, uri)
+                }
+            }
+            Handler(Looper.getMainLooper()).post {
+                if (first) {
+                    firstLoading = false
+                    result.onSuccess {
+                        firstName = name
+                        firstText = it.text
+                        if (it.text.isBlank()) firstError = label("لم يتم العثور على نص قابل للمقارنة.", "No readable text was found.", arabic)
+                        else if (it.ocrUnavailable) firstError = label("بعض الصفحات المصورة لم تُقرأ. راجع الملف قبل الاعتماد على المقارنة.", "Some scanned pages could not be read. Check the source before relying on the comparison.", arabic)
+                    }.onFailure { firstError = it.localizedMessage ?: label("تعذر قراءة الملف.", "Could not read the file.", arabic) }
+                } else {
+                    secondLoading = false
+                    result.onSuccess {
+                        secondName = name
+                        secondText = it.text
+                        if (it.text.isBlank()) secondError = label("لم يتم العثور على نص قابل للمقارنة.", "No readable text was found.", arabic)
+                        else if (it.ocrUnavailable) secondError = label("بعض الصفحات المصورة لم تُقرأ. راجع الملف قبل الاعتماد على المقارنة.", "Some scanned pages could not be read. Check the source before relying on the comparison.", arabic)
+                    }.onFailure { secondError = it.localizedMessage ?: label("تعذر قراءة الملف.", "Could not read the file.", arabic) }
+                }
+            }
+        }.start()
+    }
+
+    val firstPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadDocument(uri, true)
+    }
+    val secondPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadDocument(uri, false)
+    }
+
+    ScreenColumn {
+        Text(label("قارن محاضرتين", "Compare two lectures", arabic),
+            color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(label(
+            "ارفع ملفين PDF أو TXT لاكتشاف الموضوعات المشتركة والنقاط الموجودة في كل محاضرة، مع الاحتفاظ بأرقام الصفحات.",
+            "Choose two PDF or TXT files to find shared topics and document-specific terms, with page references.",
+            arabic
+        ), color = Muted, fontSize = 13.sp)
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("المحاضرة الأولى", "First lecture", arabic), color = White, fontWeight = FontWeight.Bold)
+            Text(firstName ?: label("لم يتم اختيار ملف", "No file selected", arabic), color = if (firstName == null) Muted else Aqua, fontSize = 13.sp)
+            if (firstLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            firstError?.let { Text(it, color = Violet, fontSize = 12.sp) }
+            OutlinedButton(onClick = { firstPicker.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) },
+                modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار الملف الأول", "Choose first file", arabic))
+            }
+        }
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("المحاضرة الثانية", "Second lecture", arabic), color = White, fontWeight = FontWeight.Bold)
+            Text(secondName ?: label("لم يتم اختيار ملف", "No file selected", arabic), color = if (secondName == null) Muted else Aqua, fontSize = 13.sp)
+            if (secondLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            secondError?.let { Text(it, color = Violet, fontSize = 12.sp) }
+            OutlinedButton(onClick = { secondPicker.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) },
+                modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار الملف الثاني", "Choose second file", arabic))
+            }
+        }
+
+        Button(
+            onClick = { comparison = LectureComparisonEngine.compare(firstText, secondText) },
+            enabled = firstText.isNotBlank() && secondText.isNotBlank() && !firstLoading && !secondLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.CompareArrows, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("ابدأ المقارنة", "Compare lectures", arabic))
+        }
+
+        comparison?.let { result ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("نسبة تشابه المصطلحات", "Term overlap", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text("${result.overlapPercent}%", color = Aqua, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(
+                    progress = { result.overlapPercent / 100f },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = Mint, trackColor = Color.White.copy(.12f)
+                )
+                ComparisonTermSection(label("موضوعات مشتركة", "Shared topics", arabic), result.sharedTopics)
+                ComparisonTermSection(label("موجودة في المحاضرة الأولى فقط", "Only in lecture one", arabic), result.firstOnlyTopics)
+                ComparisonTermSection(label("موجودة في المحاضرة الثانية فقط", "Only in lecture two", arabic), result.secondOnlyTopics)
+            }
+            if (result.firstEvidence.isNotEmpty()) ComparisonEvidenceCard(
+                label("شواهد من المحاضرة الأولى", "Evidence from lecture one", arabic), result.firstEvidence, arabic
+            )
+            if (result.secondEvidence.isNotEmpty()) ComparisonEvidenceCard(
+                label("شواهد من المحاضرة الثانية", "Evidence from lecture two", arabic), result.secondEvidence, arabic
+            )
+            Text(label(
+                "المقارنة محلية وتعتمد على تداخل المصطلحات والجمل المستخرجة، وليست حكمًا على تطابق المعنى العلمي. راجع النص الأصلي، خصوصًا الصفحات التي تعتمد على OCR.",
+                "This is an offline lexical comparison of extracted terms and sentences, not a semantic assessment. Verify the original documents, especially OCR pages.",
+                arabic
+            ), color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ComparisonTermSection(title: String, terms: List<String>) {
+    Text(title, color = White, fontWeight = FontWeight.SemiBold)
+    Text(
+        terms.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "—",
+        color = Aqua, fontSize = 13.sp
+    )
+}
+
+@Composable
+private fun ComparisonEvidenceCard(title: String, evidence: List<ComparisonEvidence>, arabic: Boolean) {
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Text(title, color = White, fontWeight = FontWeight.Bold)
+        evidence.forEach { item ->
+            Text(label("صفحة ${item.page}", "Page ${item.page}", arabic), color = Aqua, fontSize = 11.sp)
+            Text(item.text, color = White, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
 private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
@@ -1717,7 +1960,8 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner"),
             Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes"),
             Triple(label("مؤقت التركيز", "Focus timer", arabic), Icons.Rounded.Timer, "focus"),
-            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards")
+            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards"),
+            Triple(label("قارن محاضرتين", "Compare two lectures", arabic), Icons.Rounded.CompareArrows, "compare")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
@@ -1737,7 +1981,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
 
 
 @Composable
-private fun MyFlashcardsScreen(arabic: Boolean) {
+private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("my_flashcards", Context.MODE_PRIVATE) }
     var cards by remember {
@@ -1761,6 +2005,7 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
     var reviewIndex by remember { mutableIntStateOf(0) }
     var revealed by remember { mutableStateOf(false) }
     var reviewedCount by remember { mutableIntStateOf(prefs.getInt("reviewed_count", 0)) }
+    var sourceGenerationMessage by remember { mutableStateOf<String?>(null) }
 
     fun persist(updated: List<UserFlashcard>) {
         val array = JSONArray()
@@ -1786,12 +2031,137 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
         editingIndex = -1
     }
 
+    val exportFlashcardsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val backup = JSONObject().put("formatVersion", 1).put("cards", JSONArray().apply {
+                cards.forEach { card ->
+                    put(JSONObject()
+                        .put("front", card.front)
+                        .put("back", card.back)
+                        .put("dueAt", card.dueAt)
+                        .put("intervalDays", card.intervalDays)
+                        .put("repetitions", card.repetitions)
+                        .put("easeFactor", card.easeFactor))
+                }
+            })
+            val result = runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    it.write(backup.toString(2))
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (result.isSuccess) label("تم تصدير البطاقات", "Flashcards exported", arabic)
+                else label("تعذر تصدير البطاقات", "Could not export flashcards", arabic),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val importFlashcardsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Could not read the selected file.")
+                val root = JSONObject(raw)
+                require(root.optInt("formatVersion", -1) == 1) { "Unsupported flashcard backup version." }
+                val array = root.optJSONArray("cards") ?: throw IllegalArgumentException("No cards found in backup.")
+                val imported = (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val itemFront = item.optString("front").trim()
+                    val itemBack = item.optString("back").trim()
+                    if (itemFront.isBlank() || itemBack.isBlank()) null else UserFlashcard(
+                        itemFront, itemBack, item.optLong("dueAt", 0L),
+                        item.optInt("intervalDays", 0).coerceAtLeast(0),
+                        item.optInt("repetitions", 0).coerceAtLeast(0),
+                        item.optDouble("easeFactor", 2.5).coerceIn(1.3, 2.8)
+                    )
+                }
+                require(imported.isNotEmpty()) { "The backup contains no valid flashcards." }
+                imported
+            }
+            result.onSuccess { imported ->
+                val existing = cards.map { normalizeStudyText(it.front) }.toSet()
+                val additions = imported.filter { normalizeStudyText(it.front) !in existing }
+                if (additions.isNotEmpty()) persist(additions + cards)
+                android.widget.Toast.makeText(
+                    context,
+                    label("تم استيراد ${additions.size} بطاقة جديدة", "Imported ${additions.size} new cards", arabic),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                android.widget.Toast.makeText(
+                    context,
+                    label("ملف النسخة الاحتياطية غير صالح", "Invalid flashcard backup", arabic),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     ScreenColumn {
         Text(label("بطاقاتي التعليمية", "My flashcards", arabic),
             color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(label("اكتب السؤال في الأمام والإجابة في الخلف، وراجعهم وقت ما تحب.",
             "Write a question on the front and its answer on the back, then review whenever you want.", arabic),
             color = Muted, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { exportFlashcardsLauncher.launch("Mozakra-flashcards.json") },
+                enabled = cards.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(6.dp))
+                Text(label("تصدير", "Export", arabic))
+            }
+            OutlinedButton(
+                onClick = { importFlashcardsLauncher.launch(arrayOf("application/json", "text/*")) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileUpload, null)
+                Spacer(Modifier.width(6.dp))
+                Text(label("استيراد", "Import", arabic))
+            }
+        }
+        if (sourceText.isNotBlank()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("إنشاء بطاقات من المحاضرة الحالية", "Generate cards from the current lecture", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("بطاقات إكمال جملة من النص المستخرج، مع رقم الصفحة في الإجابة.", "Cloze cards generated from extracted text, with the source page in each answer.", arabic),
+                    color = Muted, fontSize = 12.sp)
+                Button(onClick = {
+                    val generated = SourceFlashcardEngine.generate(sourceText, arabic = arabic)
+                    val existing = cards.map { normalizeStudyText(it.front) }.toSet()
+                    val additions = generated.filter { normalizeStudyText(it.front) !in existing }
+                        .map { UserFlashcard(it.front, it.back) }
+                    if (additions.isNotEmpty()) {
+                        persist(additions + cards)
+                        sourceGenerationMessage = label(
+                            "تمت إضافة ${additions.size} بطاقة من المحاضرة.",
+                            "Added ${additions.size} cards from the lecture.", arabic
+                        )
+                    } else {
+                        sourceGenerationMessage = label(
+                            "لم نعثر على بطاقات جديدة مناسبة، أو أن البطاقات موجودة بالفعل.",
+                            "No new suitable cards were found, or these cards already exist.", arabic
+                        )
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.AutoAwesome, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("ولّد بطاقات من الملف", "Generate from document", arabic))
+                }
+                sourceGenerationMessage?.let { Text(it, color = Aqua, fontSize = 12.sp) }
+            }
+        } else {
+            Text(label("افتح محاضرة من شاشة «اسأل ملفك» أولًا لتوليد بطاقات من مصدرها.",
+                "Open a lecture in Ask your PDF first to generate source-based cards.", arabic),
+                color = Muted, fontSize = 11.sp)
+        }
         if (cards.isNotEmpty()) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1855,6 +2225,7 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                 ).forEach { (rating, grade, tint) ->
                     OutlinedButton(
                         onClick = {
+                            recordStudyActivity(context)
                             val updated = cards.toMutableList()
                             val schedule = SpacedRepetition.schedule(
                                 rating = grade,
@@ -2022,6 +2393,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
     }
 
     fun finishSession() {
+        recordStudyActivity(context)
         isRunning = false
         endAtMillis = 0L
         sessions += 1
@@ -2165,9 +2537,19 @@ private fun FocusTimerScreen(arabic: Boolean) {
 private fun GroupsScreen(arabic: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("study_community", Context.MODE_PRIVATE) }
-    var completedDays by remember {
-        mutableStateOf((1..7).filter { prefs.getBoolean("challenge_day_$it", false) }.toSet())
+    val todayEpochDay = java.time.LocalDate.now().toEpochDay()
+    var challengeStartDay by remember {
+        mutableLongStateOf(prefs.getLong("challenge_start_day", -1L).let { saved ->
+            if (saved >= 0L) saved else todayEpochDay.also {
+                prefs.edit().putLong("challenge_start_day", it).apply()
+            }
+        })
     }
+    val activityDays = remember {
+        prefs.getStringSet("activity_days", emptySet())
+            ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
+    }
+    val completedDays = StudyActivityTracker.completedChallengeDays(challengeStartDay, activityDays)
     val groups = listOf(
         label("مجموعة Anatomy", "Anatomy study group", arabic),
         label("مجموعة Foundation", "Foundation study group", arabic)
@@ -2187,6 +2569,11 @@ private fun GroupsScreen(arabic: Boolean) {
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(label(
+                "يُحتسب اليوم تلقائيًا عند حل سؤال أو مراجعة بطاقة أو إكمال مهمة أو جلسة تركيز أو حفظ ملاحظة.",
+                "A day is recorded automatically when you answer a quiz, review a card, complete a task or focus session, or save a note.",
+                arabic
+            ), color = Muted, fontSize = 11.sp)
             Text(label("${completedDays.size} من 7 أيام مكتملة", "${completedDays.size} of 7 days completed", arabic),
                 color = Aqua, fontSize = 13.sp)
             LinearProgressIndicator(
@@ -2194,21 +2581,33 @@ private fun GroupsScreen(arabic: Boolean) {
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Mint, trackColor = Color.White.copy(.1f)
             )
-            (1..7).forEach { day ->
+            (0..6).forEach { offset ->
+                val day = offset + 1
+                val isComplete = offset in completedDays
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = day in completedDays,
-                        onCheckedChange = { checked ->
-                            completedDays = if (checked) completedDays + day else completedDays - day
-                            prefs.edit().putBoolean("challenge_day_$day", checked).apply()
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted)
+                    Icon(
+                        if (isComplete) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isComplete) Mint else Muted
                     )
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        if (arabic) "اليوم $day · ذاكر وراجع تقدمك" else "Day $day · Study and review your progress",
-                        color = White
+                        if (arabic) "اليوم $day · ${if (isComplete) "تم تسجيل مذاكرة" else "سجّل نشاطًا دراسيًا"}"
+                        else "Day $day · ${if (isComplete) "Study activity recorded" else "Complete a study activity"}",
+                        color = if (isComplete) Mint else White
                     )
                 }
+            }
+            OutlinedButton(
+                onClick = {
+                    challengeStartDay = todayEpochDay
+                    prefs.edit().putLong("challenge_start_day", todayEpochDay).apply()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("ابدأ التحدي من جديد", "Restart challenge", arabic))
             }
             OutlinedButton(
                 onClick = {
@@ -2317,6 +2716,7 @@ private fun NotesScreen(arabic: Boolean) {
             array.put(JSONObject().put("title", note.title).put("body", note.body))
         }
         prefs.edit().putString("notes", array.toString()).apply()
+        if (updated.size > notes.size) recordStudyActivity(context)
         notes = updated
     }
 
