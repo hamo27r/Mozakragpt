@@ -16,7 +16,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import android.os.Build
+import androidx.annotation.RequiresApi
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 sealed interface BackdropEffectScope : Density, RuntimeShaderCache {
 
     val size: Size
@@ -55,6 +58,7 @@ data class PoolLens(
     val legibility: Float,
 )
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeShaderCache {
 
     override var density: Float = 1f
