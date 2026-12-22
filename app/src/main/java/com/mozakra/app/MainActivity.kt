@@ -3100,7 +3100,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
         }
         listOf(
             Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
-                label("إعدادات التذكير غير مفعّلة بعد؛ لا توجد تنبيهات مجدولة حاليًا.", "Reminder scheduling is not enabled yet; no notifications are currently scheduled.", arabic)),
+                label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic)),
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
                 label("يمكنك ضبط قوة الزجاج من شريط التحكم أعلاه. خيارات المظهر الإضافية لم تُضف بعد.", "Glass intensity is adjustable above. Additional appearance options have not been added yet.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
