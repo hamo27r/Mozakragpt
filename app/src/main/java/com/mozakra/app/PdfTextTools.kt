@@ -2,6 +2,18 @@ package com.mozakra.app
 
 private val arabicDiacritics = Regex("[\\u064B-\\u065F\\u0670\\u0640]")
 private val alefVariants = Regex("[أإآ]")
+private val studyStopWords = setOf(
+    "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
+    "have", "has", "into", "their", "there", "which", "when", "where", "what",
+    "about", "after", "also", "among", "because", "before", "being", "between",
+    "could", "does", "during", "each", "more", "most", "other", "over", "same",
+    "some", "such", "than", "they", "those", "through", "under", "very", "while",
+    "within", "would", "من", "في", "على", "الى", "عن", "هو", "هي", "هذا", "هذه",
+    "ذلك", "تلك", "التي", "الذي", "الذين", "اللاتي", "كما", "مع", "كان", "كانت",
+    "تكون", "يكون", "يكون", "بين", "بعد", "قبل", "خلال", "حيث", "عند", "منها",
+    "عليها", "يمكن", "هناك", "وهي", "وهو", "ان", "إن", "أن", "او", "أو", "ثم",
+    "قد", "كل", "لم", "لن", "لا", "ما", "هو", "هي"
+)
 
 /** Normalizes Arabic and Latin text consistently for local document search. */
 internal fun normalizeStudyText(value: String): String =
@@ -9,6 +21,10 @@ internal fun normalizeStudyText(value: String): String =
         .replace(arabicDiacritics, "")
         .replace(alefVariants, "ا")
         .replace("ى", "ي")
+
+/** True when a normalized token is a common connector rather than a study concept. */
+internal fun isStudyStopWord(token: String): Boolean =
+    normalizeStudyText(token) in studyStopWords
 
 /**
  * Wraps imported plain text in the same page-reference format used by PDF extraction.
@@ -25,12 +41,6 @@ internal fun preparePlainTextSource(rawText: String, maxChars: Int = 100_000): S
  * Page markers are retained so students can return to the source.
  */
 internal fun buildLocalPdfSummary(text: String): String {
-    val stopWords = setOf(
-        "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
-        "have", "has", "into", "their", "there", "which", "when", "where", "what",
-        "من", "في", "على", "الى", "إلى", "عن", "هو", "هي", "هذا", "هذه", "ذلك",
-        "التي", "الذي", "كما", "مع", "كان", "تكون", "يكون", "بين", "بعد", "قبل"
-    )
     val sentences = text.split(Regex("(?=\\[صفحة \\d+\\])|[\\n.!?؟؛]+"))
         .map { it.replace("[OCR]", "").trim() }
         .filter { it.length >= 35 }
@@ -39,7 +49,7 @@ internal fun buildLocalPdfSummary(text: String): String {
             val body = sentence.replace(Regex("^\\[صفحة \\d+\\]"), "").trim()
             val words = normalizeStudyText(body)
                 .split(Regex("[^\\p{L}\\p{N}]+"))
-                .filter { it.length > 2 && it !in stopWords }
+                .filter { it.length > 2 && !isStudyStopWord(it) }
             Triple(index, page, Pair(body, words))
         }
         .filter { it.third.second.size >= 4 }
