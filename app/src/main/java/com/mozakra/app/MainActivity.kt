@@ -490,6 +490,8 @@ private fun MozakraApp() {
             // Glass surfaces sample this layer, so blur/refraction bend the pixels
             // behind each surface instead of rendering a translucent flat tint.
             val glassBackdrop = rememberLayerBackdrop()
+            // The dock samples the actual page content, while page panels keep the clean ambient source.
+            val pageBackdrop = rememberLayerBackdrop()
             Box(Modifier.fillMaxSize().background(Night)) {
                 Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
                     AmbientBackdrop()
@@ -501,10 +503,18 @@ private fun MozakraApp() {
                 Scaffold(
                     containerColor = Color.Transparent,
                     bottomBar = {
-                        if (mainTab) FloatingNavigation(route, arabic) { route = it }
+                        if (mainTab) {
+                            CompositionLocalProvider(LocalLiquidGlassBackdrop provides pageBackdrop) {
+                                FloatingNavigation(route, arabic) { route = it }
+                            }
+                        }
                     }
                 ) { insets ->
-                    Column(Modifier.fillMaxSize().padding(bottom = insets.calculateBottomPadding())) {
+                    Column(
+                        Modifier.fillMaxSize()
+                            .padding(bottom = insets.calculateBottomPadding())
+                            .layerBackdrop(pageBackdrop)
+                    ) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
                             GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
                                 Row(
