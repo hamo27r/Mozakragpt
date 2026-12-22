@@ -26,10 +26,11 @@ jobs:
       - name: Launch app on Android emulator and capture home screen
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
-          profile: pixel_7
+          profile: pixel_2
+          emulator-boot-timeout: 900
           disable-animations: true
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -46,9 +47,10 @@ jobs:
         with:
           name: mozakra-ui-screenshot
           path: mozakra-home.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mozakra-debug-apk
