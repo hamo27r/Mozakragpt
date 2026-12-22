@@ -115,3 +115,10 @@ export const studyAssistant = onCall<StudyAssistantInput>(
     }
   }
 );
+
+export {
+  createStudyGroup,
+  joinStudyGroup,
+  listMyStudyGroups,
+  leaveStudyGroup
+} from "./groups.js";
