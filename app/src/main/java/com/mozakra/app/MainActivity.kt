@@ -181,9 +181,15 @@ private fun MozakraApp() {
     var flashDueTimes by remember {
         mutableStateOf((0 until flashQuestions.size).associateWith { reviewPrefs.getLong("due_$it", 0L) })
     }
+    val plannerPrefs = remember { context.getSharedPreferences("study_planner", Context.MODE_PRIVATE) }
+    var completedTasks by remember {
+        mutableStateOf((0 until 4).filter { plannerPrefs.getBoolean("task_$it", false) }.toSet())
+    }
+    val quizStatsPrefs = remember { context.getSharedPreferences("quiz_stats", Context.MODE_PRIVATE) }
+    var quizAttempts by remember { mutableIntStateOf(quizStatsPrefs.getInt("attempts", 0)) }
+    var quizCorrect by remember { mutableIntStateOf(quizStatsPrefs.getInt("correct", 0)) }
     var quizAnswer by remember { mutableIntStateOf(-1) }
     var quizChecked by remember { mutableStateOf(false) }
-    var completedTasks by remember { mutableStateOf(setOf(0, 1)) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
     var pdfAnswer by remember { mutableStateOf("") }
@@ -278,7 +284,10 @@ private fun MozakraApp() {
                         when (route) {
                             "home" -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                             "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
-                            "progress" -> ProgressScreen(arabic, Modifier.weight(1f))
+                            "progress" -> ProgressScreen(
+                                arabic, Modifier.weight(1f), completedTasks.size,
+                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect
+                            )
                             "settings" -> SettingsScreen(arabic, Modifier.weight(1f), { arabic = it }, { route = "profile" })
                             "flashcards" -> FlashcardsScreen(
                                 arabic, flashIndex, showFlashAnswer, flashDueTimes[flashIndex] ?: 0L,
@@ -294,10 +303,21 @@ private fun MozakraApp() {
                             )
                             "quiz" -> QuizScreen(arabic, quizAnswer, quizChecked,
                                 { quizAnswer = it; quizChecked = false },
-                                { quizChecked = true },
+                                {
+                                    if (!quizChecked) {
+                                        quizAttempts += 1
+                                        if (quizAnswer == 0) quizCorrect += 1
+                                        quizStatsPrefs.edit()
+                                            .putInt("attempts", quizAttempts)
+                                            .putInt("correct", quizCorrect)
+                                            .apply()
+                                    }
+                                    quizChecked = true
+                                },
                                 { quizAnswer = -1; quizChecked = false })
                             "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
+                                plannerPrefs.edit().putBoolean("task_$index", checked).apply()
                             }
                             "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it; chatSent = false; pdfAnswer = "" }, chatSent, { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
@@ -579,39 +599,63 @@ private fun LibraryScreen(arabic: Boolean, modifier: Modifier = Modifier, open: 
 }
 
 @Composable
-private fun ProgressScreen(arabic: Boolean, modifier: Modifier = Modifier) {
+private fun ProgressScreen(
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+    completedTasks: Int,
+    reviewedCards: Int,
+    quizAttempts: Int,
+    quizCorrect: Int
+) {
+    val accuracy = if (quizAttempts == 0) 0 else (quizCorrect * 100 / quizAttempts)
     ScreenColumn(modifier) {
         Text(label("إنجازك وتقدمك", "Your progress", arabic),
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text(label("نظرة عامة على رحلة مذاكرتك", "An overview of your learning journey", arabic),
+        Text(label("أرقام محسوبة من نشاطك المحفوظ على الجهاز", "Metrics calculated from your activity saved on this device", arabic),
             color = Muted, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard(label("ساعات مذاكرة", "Study hours", arabic), "18.5", Icons.Rounded.Timer, Modifier.weight(1f))
-            StatCard(label("محاضرات", "Lectures", arabic), "24", Icons.Rounded.MenuBook, Modifier.weight(1f))
+            StatCard(label("مهام مكتملة", "Tasks completed", arabic), "$completedTasks / 4",
+                Icons.Rounded.CheckCircle, Modifier.weight(1f))
+            StatCard(label("بطاقات راجعتها", "Cards reviewed", arabic), "$reviewedCards / ${flashQuestions.size}",
+                Icons.Rounded.Style, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard(label("اختبارات", "Quizzes", arabic), "12", Icons.Rounded.Quiz, Modifier.weight(1f))
-            StatCard(label("سلسلة أيام", "Day streak", arabic), "6", Icons.Rounded.LocalFireDepartment, Modifier.weight(1f))
+            StatCard(label("محاولات الاختبار", "Quiz attempts", arabic), "$quizAttempts",
+                Icons.Rounded.Quiz, Modifier.weight(1f))
+            StatCard(label("دقة الإجابات", "Answer accuracy", arabic), "$accuracy%",
+                Icons.Rounded.Insights, Modifier.weight(1f))
         }
         GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("تقدم المواد", "Subject progress", arabic), color = White, fontWeight = FontWeight.Bold)
-            listOf("Anatomy" to .72f, "Physiology" to .58f, "Biochemistry" to .83f, "Histology" to .41f).forEach { (name, value) ->
-                Spacer(Modifier.height(13.dp))
-                Row {
-                    Text(name, color = White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Text("${(value * 100).toInt()}%", color = Aqua, fontSize = 12.sp)
-                }
-                LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                    color = Aqua, trackColor = Color.White.copy(.1f))
-            }
+            Text(label("ملخص نشاطك", "Activity summary", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(label("المهام المنجزة", "Completed tasks", arabic), color = Muted, fontSize = 12.sp)
+            LinearProgressIndicator(progress = { completedTasks / 4f },
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                color = Aqua, trackColor = Color.White.copy(.1f))
+            Spacer(Modifier.height(16.dp))
+            Text(label("البطاقات التي حددت لها موعد مراجعة", "Flashcards with a scheduled review", arabic),
+                color = Muted, fontSize = 12.sp)
+            LinearProgressIndicator(progress = { reviewedCards / flashQuestions.size.toFloat() },
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                color = Violet, trackColor = Color.White.copy(.1f))
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet)
             Spacer(Modifier.height(8.dp))
             Text(label("تحليل نقاط القوة والضعف", "Strengths and weaknesses", arabic),
                 color = White, fontWeight = FontWeight.Bold)
-            Text(label("سيظهر التحليل الذكي بعد تسجيل نتائج اختباراتك.", "Smart insights will appear as you complete more assessments.", arabic),
-                color = Muted, fontSize = 12.sp)
+            Text(
+                if (quizAttempts == 0)
+                    label("حل الاختبار الأول ليظهر ملخص دقتك هنا.", "Complete your first quiz to see an accuracy summary here.", arabic)
+                else
+                    label("أجبت إجابة صحيحة في $quizCorrect من أصل $quizAttempts محاولة.", "You answered correctly in $quizCorrect out of $quizAttempts attempts.", arabic),
+                color = Muted, fontSize = 12.sp
+            )
+            if (quizAttempts > 0) {
+                Text(label("الدقة الحالية: $accuracy%", "Current accuracy: $accuracy%", arabic),
+                    color = Aqua, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
