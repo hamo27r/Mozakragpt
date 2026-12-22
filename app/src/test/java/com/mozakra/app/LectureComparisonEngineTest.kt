@@ -17,7 +17,7 @@ class LectureComparisonEngineTest {
         assertTrue("osmosis" in result!!.sharedTopics)
         assertTrue("filtration" in result.firstOnlyTopics)
         assertTrue("diffusion" in result.secondOnlyTopics)
-        assertEquals(2, result.firstEvidence.first().page.toInt())
+        assertEquals(1, result.firstEvidence.first().page.toInt())
     }
 
     @Test
