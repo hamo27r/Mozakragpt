@@ -509,7 +509,7 @@ private fun MozakraApp() {
                     AmbientBackdrop()
                 }
                 CompositionLocalProvider(
-                    LocalLiquidGlassBackdrop provides glassBackdrop
+                    LocalLiquidGlassBackdrop provides pageBackdrop
                 ) {
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
