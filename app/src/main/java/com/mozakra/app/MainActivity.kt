@@ -5,6 +5,8 @@ import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
+import com.mozakra.app.ui.motion.ExhaleMotionTokens
+import androidx.compose.animation.core.animateFloatAsState
 
 import android.os.Bundle
 import android.content.Context
@@ -687,10 +689,25 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
                 Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
             )
             entries.forEach { (key, icon, title) ->
+                val selected = route == key
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.12f else 1f,
+                    animationSpec = ExhaleMotionTokens.tabPuck(),
+                    label = "exhale-tab-puck"
+                )
                 NavigationBarItem(
-                    selected = route == key,
+                    selected = selected,
                     onClick = { onNavigate(key) },
-                    icon = { Icon(icon, contentDescription = title) },
+                    icon = {
+                        Icon(
+                            icon,
+                            contentDescription = title,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                        )
+                    },
                     label = { Text(title, fontSize = 10.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Ice, selectedTextColor = Ice,
