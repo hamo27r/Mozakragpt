@@ -270,10 +270,10 @@ private fun extractImageText(context: Context, uri: Uri): PdfReadResult {
             api.setImage(bitmap)
             api.getUTF8Text().orEmpty().trim()
         }.onFailure { arabicUnavailable = true }.getOrDefault("")
-        val hasArabic = arabicText.count { it in '\\u0600'..'\\u06FF' } >= 3
+        val hasArabic = arabicText.count { it in '\u0600'..'\u06FF' } >= 3
         val combined = listOf(latinText, arabicText.takeIf { hasArabic })
-            .filterNotNull().filter { it.isNotBlank() }.distinct().joinToString("\\n")
-        PdfReadResult(if (combined.isBlank()) "" else "[صفحة 1][OCR]\\n$combined", arabicUnavailable)
+            .filterNotNull().filter { it.isNotBlank() }.distinct().joinToString("\n")
+        PdfReadResult(if (combined.isBlank()) "" else "[صفحة 1][OCR]\n$combined", arabicUnavailable)
     } finally {
         runCatching { recognizer.close() }
         runCatching { tess?.recycle() }
