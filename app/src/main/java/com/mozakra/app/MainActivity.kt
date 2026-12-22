@@ -98,6 +98,14 @@ private fun recordStudyActivity(context: Context) {
     prefs.edit().putStringSet("activity_days", updated.map { it.toString() }.toSet()).apply()
 }
 
+private fun loadTopicPerformance(prefs: android.content.SharedPreferences): Map<String, TopicPerformance> =
+    prefs.getStringSet("topics", emptySet()).orEmpty().associateWith { topic ->
+        TopicPerformance(
+            attempts = prefs.getInt("attempts_$topic", 0).coerceAtLeast(0),
+            correct = prefs.getInt("correct_$topic", 0).coerceAtLeast(0)
+        )
+    }
+
 private data class PdfReadResult(
     val text: String,
     val ocrUnavailable: Boolean
@@ -359,6 +367,8 @@ private fun MozakraApp() {
     val quizStatsPrefs = remember { context.getSharedPreferences("quiz_stats", Context.MODE_PRIVATE) }
     var quizAttempts by remember { mutableIntStateOf(quizStatsPrefs.getInt("attempts", 0)) }
     var quizCorrect by remember { mutableIntStateOf(quizStatsPrefs.getInt("correct", 0)) }
+    val topicStatsPrefs = remember { context.getSharedPreferences("quiz_topic_stats", Context.MODE_PRIVATE) }
+    var topicPerformance by remember { mutableStateOf(loadTopicPerformance(topicStatsPrefs)) }
     var quizAnswer by remember { mutableIntStateOf(-1) }
     var quizChecked by remember { mutableStateOf(false) }
     var quizIndex by remember { mutableIntStateOf(0) }
@@ -583,7 +593,8 @@ private fun MozakraApp() {
                             "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
                             "progress" -> ProgressScreen(
                                 arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
-                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect
+                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect,
+                                topicPerformance
                             )
                             "settings" -> SettingsScreen(
                                 arabic, Modifier.weight(1f), glassIntensity,
@@ -650,8 +661,19 @@ private fun MozakraApp() {
                                     if (!quizChecked) {
                                         recordStudyActivity(context)
                                         val questionId = quizOrder[quizIndex]
+                                        val currentQuestion = activeQuizQuestions[questionId]
+                                        val wasCorrect = quizAnswer == currentQuestion.correctIndex
+                                        topicPerformance = StudyAnalytics.recordAttempt(
+                                            topicPerformance, currentQuestion.topic, wasCorrect
+                                        )
+                                        val topicResult = topicPerformance.getValue(currentQuestion.topic)
+                                        topicStatsPrefs.edit()
+                                            .putStringSet("topics", topicPerformance.keys)
+                                            .putInt("attempts_${currentQuestion.topic}", topicResult.attempts)
+                                            .putInt("correct_${currentQuestion.topic}", topicResult.correct)
+                                            .apply()
                                         quizAttempts += 1
-                                        if (quizAnswer == activeQuizQuestions[questionId].correctIndex) {
+                                        if (wasCorrect) {
                                             quizCorrect += 1
                                             if (!sourceQuizActive) missedQuestionIds = missedQuestionIds - questionId
                                         } else if (!sourceQuizActive) {
@@ -1054,7 +1076,8 @@ private fun ProgressScreen(
     taskTotal: Int,
     reviewedCards: Int,
     quizAttempts: Int,
-    quizCorrect: Int
+    quizCorrect: Int,
+    topicPerformance: Map<String, TopicPerformance>
 ) {
     val context = LocalContext.current
     val focusPrefs = remember { context.getSharedPreferences("focus_timer", Context.MODE_PRIVATE) }
@@ -1098,6 +1121,28 @@ private fun ProgressScreen(
             LinearProgressIndicator(progress = { reviewedCards / flashQuestions.size.toFloat() },
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Violet, trackColor = Color.White.copy(.1f))
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("الأداء حسب المادة", "Performance by topic", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            val weakest = StudyAnalytics.weakestTopics(topicPerformance, 5)
+            if (weakest.isEmpty()) {
+                Text(label("ابدأ حل الاختبارات لتجميع بيانات كل مادة.", "Complete quizzes to build topic-level performance data.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            } else {
+                weakest.forEach { (topic, performance) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(topic, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("${performance.correct} / ${performance.attempts} correct",
+                                color = Muted, fontSize = 11.sp)
+                        }
+                        Text("${performance.accuracyPercent}%",
+                            color = if (performance.accuracyPercent < 60) Violet else Aqua,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet)
