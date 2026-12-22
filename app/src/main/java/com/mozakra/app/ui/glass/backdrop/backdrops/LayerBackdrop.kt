@@ -10,6 +10,7 @@
 package com.mozakra.app.ui.glass.backdrop.backdrops
 
 import android.os.Build
+import androidx.annotation.RequiresApi
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -200,6 +201,7 @@ class LayerBackdrop internal constructor(
     }
 
     /** Physical-corner radii (TL, TR, BR, BL) of the sampler's shape, as the lens shader wants. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun BackdropEffectScope.cornerRadii(): FloatArray {
         val size = size
         val max = size.minDimension / 2f
