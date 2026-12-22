@@ -2,7 +2,9 @@
 
 ## Build
 
-The GitHub Actions workflow `.github/workflows/android.yml` builds the debug APK with Java 17 and Gradle 8.11.1 using `assembleDebug`, then uploads `app/build/outputs/apk/debug/app-debug.apk` as the `mozakra-debug-apk` artifact.
+The GitHub Actions workflow `.github/workflows/android.yml` runs unit tests, lint, and a debug APK build with Java 17 and Gradle 8.11.1. On success, it uploads `app/build/outputs/apk/debug/app-debug.apk` as the `mozakra-debug-apk` workflow artifact for 14 days.
+
+To retrieve it, open the successful Android Build workflow run in GitHub Actions and download the `mozakra-debug-apk` artifact. This is a debug build for validation, not a signed production release.
 
 ## Startup validation still required
 
