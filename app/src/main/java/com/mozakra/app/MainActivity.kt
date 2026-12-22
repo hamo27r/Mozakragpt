@@ -1,6 +1,8 @@
 package com.mozakra.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,7 +70,26 @@ private fun MozakraApp() {
     var chatSent by remember { mutableStateOf(false) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        selectedPdf = uri?.lastPathSegment
+        if (uri != null) {
+            // Keep access to the chosen document after the picker closes or the app restarts.
+            runCatching {
+                this@MainActivity.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            val displayName = runCatching {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (column >= 0) cursor.getString(column) else null
+                        } else null
+                    }
+            }.getOrNull()
+            selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-document.pdf"
+        } else {
+            selectedPdf = null
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night)) {
