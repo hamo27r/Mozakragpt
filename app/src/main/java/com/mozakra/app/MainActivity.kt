@@ -299,7 +299,8 @@ private fun MozakraApp() {
     var quizIndex by remember { mutableIntStateOf(0) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
-    var pdfAnswer by remember { mutableStateOf("") }\n    var pdfSummary by remember { mutableStateOf("") }
+    var pdfAnswer by remember { mutableStateOf("") }
+    var pdfSummary by remember { mutableStateOf("") }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
     var pdfText by remember { mutableStateOf("") }
     var pdfLoading by remember { mutableStateOf(false) }
@@ -1071,7 +1072,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
         if (sent) GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("مقاطع مرتبطة بسؤالك من الملف", "Relevant passages from your PDF", arabic),
                 color = Aqua, fontWeight = FontWeight.Bold)
-            Text(pdfAnswer, color = White, fontSize = 13.sp)
+            Text(pdfAnswer.orEmpty(), color = White, fontSize = 13.sp)
             Text(label("دي نتائج بحث محلي بالكلمات المفتاحية، وليست إجابة من نموذج ذكاء اصطناعي.", "These are local keyword matches, not an AI-generated answer.", arabic),
                 color = Muted, fontSize = 11.sp)
         }
