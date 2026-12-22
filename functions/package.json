@@ -1,7 +1,7 @@
 {
   "name": "mozakra-functions",
   "private": true,
-  "engines": { "node": "20" },
+  "engines": { "node": "22" },
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
