@@ -14,19 +14,19 @@ class PdfTextToolsTest {
     @Test
     fun plainTextImportAddsPageReferenceAndTrimsWhitespace() {
         assertEquals(
-            "[صفحة 1]\\nOsmosis moves water across a selectively permeable membrane.",
+            "[صفحة 1]\nOsmosis moves water across a selectively permeable membrane.",
             preparePlainTextSource("  Osmosis moves water across a selectively permeable membrane.  ")
         )
     }
 
     @Test
     fun plainTextImportRespectsCharacterLimit() {
-        assertEquals("[صفحة 1]\\nABCDE", preparePlainTextSource("ABCDEFGHIJ", maxChars = 5))
+        assertEquals("[صفحة 1]\nABCDE", preparePlainTextSource("ABCDEFGHIJ", maxChars = 5))
     }
 
     @Test
     fun plainTextImportHandlesBlankTextAndRejectsInvalidLimit() {
-        assertEquals("", preparePlainTextSource("  \\n "))
+        assertEquals("", preparePlainTextSource("  \n "))
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             preparePlainTextSource("content", maxChars = 0)
         }
