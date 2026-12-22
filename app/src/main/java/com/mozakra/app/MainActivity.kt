@@ -1393,7 +1393,7 @@ private fun PlannerScreen(
                             if (arabic) "أضف مهامًا أولًا حتى نبني الجدول." else "Add study tasks before building a schedule."
                         }
                         require(days != null && dailyMinutes != null && topicMinutes != null &&
-                            priority in 1..5 && weakness in 1..5) {
+                            priority != null && weakness != null && priority in 1..5 && weakness in 1..5) {
                             if (arabic) "راجع الأرقام: الأولوية والضعف من 1 إلى 5، وباقي الحقول أرقام صحيحة." else "Check the numbers: priority and weakness must be 1–5, and all other fields must be valid."
                         }
                         val plan = StudyPlanEngine.build(
