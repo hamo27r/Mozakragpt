@@ -330,6 +330,9 @@ private fun MozakraApp() {
             ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet())
     }
     var quizOrder by remember { mutableStateOf(quizQuestions.indices.toList()) }
+    var activeQuizQuestions by remember { mutableStateOf(quizQuestions) }
+    var sourceQuizActive by remember { mutableStateOf(false) }
+    var sourceQuizMessage by remember { mutableStateOf<String?>(null) }
     var reviewingMissed by remember { mutableStateOf(false) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
@@ -520,22 +523,56 @@ private fun MozakraApp() {
                                 }
                             )
                             "quiz" -> QuizScreen(
-                                arabic, quizIndex, quizOrder, quizAnswer, quizChecked,
-                                missedQuestionIds.size, reviewingMissed,
+                                arabic, quizIndex, quizOrder, activeQuizQuestions, quizAnswer, quizChecked,
+                                if (sourceQuizActive) 0 else missedQuestionIds.size, reviewingMissed,
+                                sourceQuizActive, sourceQuizMessage,
+                                onGenerateSourceQuiz = {
+                                    val generated = SourceQuizEngine.generate(pdfText)
+                                    if (generated.isEmpty()) {
+                                        sourceQuizMessage = if (arabic)
+                                            "لم نعثر على جمل كافية أو مصطلحات مناسبة في الملف لإنشاء اختبار موثوق."
+                                        else "Not enough suitable source sentences or terms were found to build a reliable quiz."
+                                    } else {
+                                        activeQuizQuestions = generated.map { item ->
+                                            val answerIndex = item.options.indexOf(item.correctAnswer)
+                                            QuizQuestion(
+                                                questionArabic = item.prompt,
+                                                questionEnglish = item.prompt,
+                                                optionsArabic = item.options,
+                                                optionsEnglish = item.options,
+                                                correctIndex = answerIndex,
+                                                explanationArabic = "المصدر: صفحة ${item.page}. السؤال مبني على جملة من ملفك.",
+                                                explanationEnglish = "Source: page ${item.page}. This question is based on a sentence in your document.",
+                                                sourcePage = item.page
+                                            )
+                                        }
+                                        quizOrder = activeQuizQuestions.indices.toList()
+                                        sourceQuizActive = true
+                                        sourceQuizMessage = if (arabic)
+                                            "تم إنشاء ${generated.size} سؤالًا من محتوى الملف."
+                                        else "${generated.size} questions generated from your document."
+                                        reviewingMissed = false
+                                        quizIndex = 0
+                                        quizAnswer = -1
+                                        quizChecked = false
+                                    }
+                                },
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
                                         val questionId = quizOrder[quizIndex]
                                         quizAttempts += 1
-                                        if (quizAnswer == quizQuestions[questionId].correctIndex) {
+                                        if (quizAnswer == activeQuizQuestions[questionId].correctIndex) {
                                             quizCorrect += 1
-                                            missedQuestionIds = missedQuestionIds - questionId
-                                        } else {
+                                            if (!sourceQuizActive) missedQuestionIds = missedQuestionIds - questionId
+                                        } else if (!sourceQuizActive) {
                                             missedQuestionIds = missedQuestionIds + questionId
                                         }
-                                        missedQuizPrefs.edit().putStringSet(
-                                            "question_ids", missedQuestionIds.map { it.toString() }.toSet()
-                                        ).apply()
+                                        if (!sourceQuizActive) {
+                                            missedQuizPrefs.edit().putStringSet(
+                                                "question_ids", missedQuestionIds.map { it.toString() }.toSet()
+                                            ).apply()
+                                        }
                                         quizStatsPrefs.edit()
                                             .putInt("attempts", quizAttempts)
                                             .putInt("correct", quizCorrect)
@@ -545,6 +582,9 @@ private fun MozakraApp() {
                                 },
                                 {
                                     if (quizIndex >= quizOrder.lastIndex) {
+                                        activeQuizQuestions = quizQuestions
+                                        sourceQuizActive = false
+                                        sourceQuizMessage = null
                                         quizOrder = quizQuestions.indices.toList()
                                         reviewingMissed = false
                                         quizIndex = 0
@@ -564,6 +604,9 @@ private fun MozakraApp() {
                                     }
                                 },
                                 {
+                                    activeQuizQuestions = quizQuestions
+                                    sourceQuizActive = false
+                                    sourceQuizMessage = null
                                     quizOrder = quizQuestions.indices.toList()
                                     reviewingMissed = false
                                     quizIndex = 0
@@ -1071,7 +1114,8 @@ private data class QuizQuestion(
     val optionsEnglish: List<String>,
     val correctIndex: Int,
     val explanationArabic: String,
-    val explanationEnglish: String
+    val explanationEnglish: String,
+    val sourcePage: String? = null
 )
 
 private val quizQuestions = listOf(
@@ -1152,22 +1196,39 @@ private fun QuizScreen(
     arabic: Boolean,
     questionIndex: Int,
     questionOrder: List<Int>,
+    questions: List<QuizQuestion>,
     answer: Int,
     checked: Boolean,
     missedCount: Int,
     reviewingMissed: Boolean,
+    sourceQuizActive: Boolean,
+    sourceQuizMessage: String?,
+    onGenerateSourceQuiz: () -> Unit,
     select: (Int) -> Unit,
     check: () -> Unit,
     next: () -> Unit,
     retryMissed: () -> Unit,
     restartAll: () -> Unit
 ) {
-    val question = quizQuestions[questionOrder[questionIndex]]
+    if (questions.isEmpty() || questionOrder.isEmpty()) return
+    val question = questions[questionOrder[questionIndex]]
     val options = if (arabic) question.optionsArabic else question.optionsEnglish
     val correct = answer == question.correctIndex
     ScreenColumn {
-        Text(label(if (reviewingMissed) "مراجعة الأسئلة الغلط" else "اختبار سريع · Biology",
-            if (reviewingMissed) "Review missed questions" else "Quick test · Biology", arabic), color = Aqua, fontSize = 13.sp)
+        Text(label(
+            if (reviewingMissed) "مراجعة الأسئلة الغلط" else if (sourceQuizActive) "اختبار من ملفك" else "اختبار سريع · Biology",
+            if (reviewingMissed) "Review missed questions" else if (sourceQuizActive) "Quiz from your document" else "Quick test · Biology",
+            arabic
+        ), color = Aqua, fontSize = 13.sp)
+        if (pdfText.isNotBlank()) {
+            OutlinedButton(onClick = onGenerateSourceQuiz, modifier = Modifier.fillMaxWidth()) {
+                Text(label("إنشاء اختبار من ملف PDF", "Generate quiz from PDF", arabic), color = White)
+            }
+        }
+        sourceQuizMessage?.let { Text(it, color = Aqua, fontSize = 12.sp) }
+        question.sourcePage?.let {
+            Text(label("مرجع السؤال: صفحة $it", "Question source: page $it", arabic), color = Muted, fontSize = 12.sp)
+        }
         Text(label("السؤال ${questionIndex + 1} من ${questionOrder.size}", "Question ${questionIndex + 1} of ${questionOrder.size}", arabic),
             color = Muted, fontSize = 12.sp)
         if (missedCount > 0 && !reviewingMissed) {
