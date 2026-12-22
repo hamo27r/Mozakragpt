@@ -1975,12 +1975,102 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
         editingIndex = -1
     }
 
+    val exportFlashcardsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val backup = JSONObject().put("formatVersion", 1).put("cards", JSONArray().apply {
+                cards.forEach { card ->
+                    put(JSONObject()
+                        .put("front", card.front)
+                        .put("back", card.back)
+                        .put("dueAt", card.dueAt)
+                        .put("intervalDays", card.intervalDays)
+                        .put("repetitions", card.repetitions)
+                        .put("easeFactor", card.easeFactor))
+                }
+            })
+            val result = runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    it.write(backup.toString(2))
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (result.isSuccess) label("تم تصدير البطاقات", "Flashcards exported", arabic)
+                else label("تعذر تصدير البطاقات", "Could not export flashcards", arabic),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val importFlashcardsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Could not read the selected file.")
+                val root = JSONObject(raw)
+                require(root.optInt("formatVersion", -1) == 1) { "Unsupported flashcard backup version." }
+                val array = root.optJSONArray("cards") ?: throw IllegalArgumentException("No cards found in backup.")
+                val imported = (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val itemFront = item.optString("front").trim()
+                    val itemBack = item.optString("back").trim()
+                    if (itemFront.isBlank() || itemBack.isBlank()) null else UserFlashcard(
+                        itemFront, itemBack, item.optLong("dueAt", 0L),
+                        item.optInt("intervalDays", 0).coerceAtLeast(0),
+                        item.optInt("repetitions", 0).coerceAtLeast(0),
+                        item.optDouble("easeFactor", 2.5).coerceIn(1.3, 2.8)
+                    )
+                }
+                require(imported.isNotEmpty()) { "The backup contains no valid flashcards." }
+                imported
+            }
+            result.onSuccess { imported ->
+                val existing = cards.map { normalizeStudyText(it.front) }.toSet()
+                val additions = imported.filter { normalizeStudyText(it.front) !in existing }
+                if (additions.isNotEmpty()) persist(additions + cards)
+                android.widget.Toast.makeText(
+                    context,
+                    label("تم استيراد ${additions.size} بطاقة جديدة", "Imported ${additions.size} new cards", arabic),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                android.widget.Toast.makeText(
+                    context,
+                    label("ملف النسخة الاحتياطية غير صالح", "Invalid flashcard backup", arabic),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     ScreenColumn {
         Text(label("بطاقاتي التعليمية", "My flashcards", arabic),
             color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(label("اكتب السؤال في الأمام والإجابة في الخلف، وراجعهم وقت ما تحب.",
             "Write a question on the front and its answer on the back, then review whenever you want.", arabic),
             color = Muted, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { exportFlashcardsLauncher.launch("Mozakra-flashcards.json") },
+                enabled = cards.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(6.dp))
+                Text(label("تصدير", "Export"))
+            }
+            OutlinedButton(
+                onClick = { importFlashcardsLauncher.launch(arrayOf("application/json", "text/*")) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileUpload, null)
+                Spacer(Modifier.width(6.dp))
+                Text(label("استيراد", "Import"))
+            }
+        }
         if (sourceText.isNotBlank()) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Text(label("إنشاء بطاقات من المحاضرة الحالية", "Generate cards from the current lecture", arabic),
