@@ -523,7 +523,7 @@ private fun MozakraApp() {
                                 }
                             )
                             "quiz" -> QuizScreen(
-                                arabic, quizIndex, quizOrder, activeQuizQuestions, quizAnswer, quizChecked,
+                                arabic, quizIndex, quizOrder, activeQuizQuestions, pdfText, quizAnswer, quizChecked,
                                 if (sourceQuizActive) 0 else missedQuestionIds.size, reviewingMissed,
                                 sourceQuizActive, sourceQuizMessage,
                                 onGenerateSourceQuiz = {
@@ -1197,6 +1197,7 @@ private fun QuizScreen(
     questionIndex: Int,
     questionOrder: List<Int>,
     questions: List<QuizQuestion>,
+    sourceDocumentText: String,
     answer: Int,
     checked: Boolean,
     missedCount: Int,
@@ -1220,7 +1221,7 @@ private fun QuizScreen(
             if (reviewingMissed) "Review missed questions" else if (sourceQuizActive) "Quiz from your document" else "Quick test · Biology",
             arabic
         ), color = Aqua, fontSize = 13.sp)
-        if (pdfText.isNotBlank()) {
+        if (sourceDocumentText.isNotBlank()) {
             OutlinedButton(onClick = onGenerateSourceQuiz, modifier = Modifier.fillMaxWidth()) {
                 Text(label("إنشاء اختبار من ملف PDF", "Generate quiz from PDF", arabic), color = White)
             }
