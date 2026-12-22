@@ -1305,6 +1305,8 @@ private fun PlannerScreen(
     var planDays by remember { mutableStateOf("7") }
     var minutesPerDay by remember { mutableStateOf("90") }
     var minutesPerTopic by remember { mutableStateOf("30") }
+    var planPriority by remember { mutableStateOf("3") }
+    var planWeakness by remember { mutableStateOf("3") }
     var planError by remember { mutableStateOf<String?>(null) }
     val defaultArabic = mapOf(
         "Review Anatomy lecture" to "مراجعة محاضرة Anatomy",
@@ -1359,6 +1361,24 @@ private fun PlannerScreen(
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
                     focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = planPriority,
+                    onValueChange = { planPriority = it.filter(Char::isDigit).take(1); planError = null },
+                    modifier = Modifier.weight(1f), singleLine = true,
+                    label = { Text(label("الأولوية (1–5)", "Priority (1–5)", arabic)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                        focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                )
+                OutlinedTextField(
+                    value = planWeakness,
+                    onValueChange = { planWeakness = it.filter(Char::isDigit).take(1); planError = null },
+                    modifier = Modifier.weight(1f), singleLine = true,
+                    label = { Text(label("مستوى الضعف (1–5)", "Weakness (1–5)", arabic)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                        focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
@@ -1366,15 +1386,18 @@ private fun PlannerScreen(
                     val days = planDays.toIntOrNull()
                     val dailyMinutes = minutesPerDay.toIntOrNull()
                     val topicMinutes = minutesPerTopic.toIntOrNull()
+                    val priority = planPriority.toIntOrNull()
+                    val weakness = planWeakness.toIntOrNull()
                     planError = runCatching {
                         require(sourceTasks.isNotEmpty()) {
                             if (arabic) "أضف مهامًا أولًا حتى نبني الجدول." else "Add study tasks before building a schedule."
                         }
-                        require(days != null && dailyMinutes != null && topicMinutes != null) {
-                            if (arabic) "أدخل أرقامًا صحيحة في كل الحقول." else "Enter valid numbers in every field."
+                        require(days != null && dailyMinutes != null && topicMinutes != null &&
+                            priority in 1..5 && weakness in 1..5) {
+                            if (arabic) "راجع الأرقام: الأولوية والضعف من 1 إلى 5، وباقي الحقول أرقام صحيحة." else "Check the numbers: priority and weakness must be 1–5, and all other fields must be valid."
                         }
                         val plan = StudyPlanEngine.build(
-                            sourceTasks.map { StudyTopic(it, topicMinutes!!, priority = 3, weakness = 3) },
+                            sourceTasks.map { StudyTopic(it, topicMinutes!!, priority = priority!!, weakness = weakness!!) },
                             days!!, dailyMinutes!!
                         )
                         require(plan.isNotEmpty()) {
