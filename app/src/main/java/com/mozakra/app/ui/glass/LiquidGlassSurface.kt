@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,18 +19,21 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.drawBackdrop
+import com.mozakra.app.ui.glass.backdrop.effects.blur
+import com.mozakra.app.ui.glass.backdrop.effects.colorControls
 import com.mozakra.app.ui.glass.backdrop.effects.lens
 import com.mozakra.app.ui.glass.backdrop.highlight.Highlight
 import com.mozakra.app.ui.glass.backdrop.shadow.Shadow
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -65,33 +67,19 @@ fun LiquidGlassSurface(
     )
 
     val backdrop = LocalLiquidGlassBackdrop.current
-    val hazeState = LocalHazeState.current
-    val hazeLayer = hazeState?.let { state ->
-        Modifier.hazeEffect(
-            state = state,
-            style = HazeStyle(
-                backgroundColor = Color(0xFF101B30),
-                tint = HazeTint(Color(0x66101B30)),
-                blurRadius = 26.dp,
-                noiseFactor = 0.04f
-            )
-        )
-    } ?: Modifier
     val capturedGlass = if (backdrop != null) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                // Let the user's glass-intensity setting affect the optical response,
-                // not only the decorative tint layered above the captured pixels.
+                // Saturation and a light frost precede the rounded-edge lens refraction.
+                colorControls(saturation = 1.45f)
+                blur((2f * intensity).dp.toPx())
                 lens(
                     refractionHeight = (24f * intensity).dp.toPx(),
-                    refractionAmount = (18f * intensity).dp.toPx(),
+                    refractionAmount = (24f * intensity).dp.toPx(),
                     depthEffect = true,
-                    // Subtle RGB dispersion at the curved rim reinforces the
-                    // optical edge without tinting the readable center.
-                    chromaticAberration = true,
-                    chromaticAberrationAmount = (0.16f * intensity).coerceIn(0.08f, 0.24f)
+                    chromaticAberrationAmount = (0.08f * intensity).coerceIn(0f, 0.12f)
                 )
             },
             highlight = {
@@ -112,37 +100,9 @@ fun LiquidGlassSurface(
         modifier = modifier
             .shadow(26.dp, shape, clip = false, ambientColor = Color(0x664B8BCB), spotColor = Color(0x885B9ED8))
             .clip(shape)
-            .then(hazeLayer)
             .then(capturedGlass)
+            .exhaleSpecularRim(shape, intensity, phase)
     ) {
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFFBDEBFF).copy(alpha = (.09f + .025f * phase) * intensity),
-                        Color(0xFF638DBB).copy(alpha = .07f * intensity),
-                        Color(0xFF1B2C47).copy(alpha = .22f * intensity),
-                        Color(0xFF101B30).copy(alpha = .28f * intensity)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(900f, 1200f)
-                )
-            )
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = (.035f + .045f * phase) * intensity),
-                        Color(0xFF77DDF5).copy(alpha = .055f * intensity),
-                        Color.Transparent
-                    ),
-                    start = Offset(phase * 700f - 250f, 0f),
-                    end = Offset(phase * 700f + 450f, 1100f)
-                )
-            )
-        )
         // Soft localized light blooms create the curved, illuminated glass edge.
         // They remain subtle so text contrast is preserved across dark backgrounds.
         Box(
@@ -151,8 +111,8 @@ fun LiquidGlassSurface(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFFBFEAFF).copy(alpha = .16f * intensity),
-                            Color(0xFF8CCBFF).copy(alpha = .055f * intensity),
+                            Color(0xFFBFEAFF).copy(alpha = .105f * intensity),
+                            Color(0xFF8CCBFF).copy(alpha = .035f * intensity),
                             Color.Transparent
                         ),
                         center = Offset(0f, 0f),
@@ -166,8 +126,8 @@ fun LiquidGlassSurface(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF77DDF5).copy(alpha = .10f * intensity),
-                            Color(0xFF7C9EFF).copy(alpha = .035f * intensity),
+                            Color(0xFF77DDF5).copy(alpha = .075f * intensity),
+                            Color(0xFF7C9EFF).copy(alpha = .025f * intensity),
                             Color.Transparent
                         ),
                         center = Offset(900f, 1200f),
@@ -175,50 +135,52 @@ fun LiquidGlassSurface(
                     )
                 )
         )
-        Box(
-            Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .height(1.2.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.White.copy(.78f),
-                            Color(0xFFB7E9FF).copy(.55f),
-                            Color.White.copy(.10f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color(0xFF8DDCF4).copy(.25f), Color.White.copy(.20f), Color.Transparent)
-                    )
-                )
-        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(
-                            Color.White.copy((.43f + .12f * phase) * intensity),
-                            Color(0xFF9BDDF7).copy(.28f * intensity),
-                            Color.White.copy(.08f),
-                            Color(0xFF8DCBFF).copy(.18f * intensity)
-                        )
-                    ),
-                    shape = shape
-                )
                 .padding(18.dp),
             content = content
         )
+    }
+}
+
+ 
+/**
+ * A restrained specular bevel: brightest at the upper-left, almost absent along
+ * the sides, with a softer return highlight at the lower-right.
+ */
+private fun Modifier.exhaleSpecularRim(
+    shape: androidx.compose.ui.graphics.Shape,
+    intensity: Float,
+    phase: Float
+): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val edge = Path().apply { addOutline(outline) }
+    val light = Brush.linearGradient(
+        colorStops = arrayOf(
+            0f to Color.White.copy(alpha = 0.76f),
+            0.12f to Color.White.copy(alpha = 0.22f),
+            0.48f to Color.White.copy(alpha = 0.045f),
+            0.82f to Color(0xFFBDEBFF).copy(alpha = 0.10f),
+            1f to Color.White.copy(alpha = 0.48f + 0.08f * phase)
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height)
+    )
+    onDrawWithContent {
+        drawContent()
+        clipPath(edge) {
+            drawPath(
+                path = edge,
+                brush = light,
+                alpha = (0.72f * intensity).coerceIn(0f, 1f),
+                style = Stroke(width = 0.9.dp.toPx())
+            )
+            drawPath(
+                path = edge,
+                color = Color.White.copy(alpha = 0.08f * intensity),
+                style = Stroke(width = 2.2.dp.toPx())
+            )
+        }
     }
 }
