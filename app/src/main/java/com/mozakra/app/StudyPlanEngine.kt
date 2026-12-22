@@ -31,6 +31,9 @@ internal object StudyPlanEngine {
             "Every topic needs a title and a positive duration"
         }
         if (topics.isEmpty()) return emptyList()
+        require(topics.sumOf { it.estimatedMinutes.toLong() } <= availableDays.toLong() * minutesPerDay) {
+            "The requested study time exceeds the available plan capacity"
+        }
 
         val capacity = minutesPerDay
         val buckets = Array(availableDays) { mutableListOf<PlannedStudyTask>() }
