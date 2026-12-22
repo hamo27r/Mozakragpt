@@ -1,0 +1,17 @@
+Third-party notices
+
+Backdrop rendering source files under app/src/main/java/com/mozakra/app/ui/glass/backdrop/
+are vendored from Kyant0/backdrop v2.0.0, originally distributed under the
+Apache License, Version 2.0.
+
+Original project: https://github.com/Kyant0/backdrop
+Original copyright: Copyright 2025 Kyant0
+License text: LICENSES/Apache-2.0.txt
+
+Changes made for Mozakragpt:
+- Relocated the source package from com.ozyern.exhale.ui.component.backdrop
+  to com.mozakra.app.ui.glass.backdrop.
+- Integrated the source into the Mozakragpt Android application.
+- Additional adaptations, if any, are identified in the modified source files.
+
+The vendored source files retain their original attribution and license headers.
