@@ -2565,12 +2565,177 @@ private fun AcademicProfileSettings(arabic: Boolean) {
 }
 
 @Composable
+private fun LocalBackupSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    var pendingBackup by remember { mutableStateOf<LocalBackupSnapshot?>(null) }
+    var backupError by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val stores = LocalBackupCodec.allowedStores.associateWith { name ->
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                }
+                LocalBackupCodec.encode(stores)
+            }.mapCatching { json ->
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(json)
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (result.isSuccess) label("تم إنشاء النسخة الاحتياطية", "Backup created", arabic)
+                else label("تعذر إنشاء النسخة الاحتياطية", "Could not create backup", arabic),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            backupError = result.exceptionOrNull()?.message
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= LocalBackupCodec.MAX_BACKUP_BYTES) {
+                            "Backup is larger than the 5 MB safety limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalStateException("Could not read the selected file.")
+                LocalBackupCodec.decode(bytes.toString(Charsets.UTF_8))
+            }
+            result.onSuccess {
+                pendingBackup = it
+                backupError = null
+            }.onFailure {
+                backupError = it.message ?: "Invalid backup file."
+            }
+        }
+    }
+
+    fun applyStores(stores: Map<String, Map<String, Any>>): Boolean {
+        return stores.all { (name, values) ->
+            val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            values.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> throw IllegalArgumentException("Unsupported backup value.")
+                }
+            }
+            editor.commit()
+        }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Backup, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("نسخة احتياطية لبياناتك", "Local data backup", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label(
+                    "احفظ الملاحظات والبطاقات والخطة والتقدم والإعدادات الدراسية في ملف واحد.",
+                    "Save notes, flashcards, planner tasks, progress and academic settings in one file.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { exportLauncher.launch("Mozakra-backup.json") },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("تصدير", "Export"))
+            }
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileUpload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("استعادة", "Restore"))
+            }
+        }
+        Text(label(
+            "الاستعادة تستبدل البيانات المحلية المشمولة في النسخة الحالية. لن تتغير ملفاتك خارج التطبيق.",
+            "Restore replaces the included local app data. Files outside the app are not changed.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
+        backupError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+    }
+
+    pendingBackup?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingBackup = null },
+            title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore")) },
+            text = {
+                Text(label(
+                    "الملف يحتوي على ${backup.entryCount} عنصرًا في ${backup.stores.size} أقسام. استعادة النسخة ستحل محل البيانات المحلية الحالية في هذه الأقسام. هل تريد المتابعة؟",
+                    "This file contains ${backup.entryCount} entries across ${backup.stores.size} sections. Restoring replaces the current local data in those sections. Continue?",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val previous = backup.stores.keys.associateWith { name ->
+                        context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                    }
+                    val restored = runCatching { applyStores(backup.stores) }.getOrDefault(false)
+                    if (!restored) {
+                        applyStores(previous)
+                        backupError = label(
+                            "فشلت الاستعادة؛ تمت محاولة إعادة البيانات السابقة.",
+                            "Restore failed; the previous data was rolled back where possible.",
+                            arabic
+                        )
+                    } else {
+                        backupError = null
+                        android.widget.Toast.makeText(
+                            context,
+                            label("تمت الاستعادة. سيعاد تشغيل الشاشة لتحديث البيانات.", "Restore complete. The screen will reload to refresh data.", arabic),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        pendingBackup = null
+                        (context as? ComponentActivity)?.recreate()
+                    }
+                }) { Text(label("استعادة البيانات", "Restore data")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBackup = null }) {
+                    Text(label("إلغاء", "Cancel"))
+                }
+            }
+        )
+    }
+}
+
+@Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
                            setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
+        LocalBackupSettings(arabic)
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Person, null, tint = Aqua)
