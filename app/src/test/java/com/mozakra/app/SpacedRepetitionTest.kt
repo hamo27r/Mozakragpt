@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-class SpacedRepetitionTest {
+class SpacedRepetitionSchedulerTest {
     @Test
     fun againResetsRepetitionsAndSchedulesShortRetry() {
         val now = 1_000_000L
