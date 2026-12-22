@@ -485,29 +485,31 @@ private fun MozakraApp() {
                 ) { insets ->
                     Column(Modifier.fillMaxSize().padding(bottom = insets.calculateBottomPadding())) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(onClick = { route = "home" }) {
-                                    Icon(Icons.Rounded.ArrowBack, null, tint = White)
+                            GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(onClick = { route = "home" }) {
+                                        Icon(Icons.Rounded.ArrowBack, null, tint = White)
+                                    }
+                                    Text(
+                                        when (route) {
+                                            "pdf" -> label("اسأل ملفك", "Ask your PDF", arabic)
+                                            "flashcards" -> label("فلاش كارد", "Flashcards", arabic)
+                                            "quiz" -> label("اختبر نفسك", "Self-test", arabic)
+                                            "planner" -> label("خطة المذاكرة", "Study plan", arabic)
+                                            "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
+                                            "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
+                                            "notes" -> label("ملاحظاتي", "My notes", arabic)
+                                            "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
+                                            "mycards" -> label("بطاقاتي", "My flashcards", arabic)
+                                            "profile" -> label("حسابي", "My account", arabic)
+                                            else -> "Mozakra"
+                                        },
+                                        color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold
+                                    )
                                 }
-                                Text(
-                                    when (route) {
-                                        "pdf" -> label("اسأل ملفك", "Ask your PDF", arabic)
-                                        "flashcards" -> label("فلاش كارد", "Flashcards", arabic)
-                                        "quiz" -> label("اختبر نفسك", "Self-test", arabic)
-                                        "planner" -> label("خطة المذاكرة", "Study plan", arabic)
-                                        "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
-                                        "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
-                                        "notes" -> label("ملاحظاتي", "My notes", arabic)
-                                        "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
-                                        "mycards" -> label("بطاقاتي", "My flashcards", arabic)
-                                        "profile" -> label("حسابي", "My account", arabic)
-                                        else -> "Mozakra"
-                                    },
-                                    color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold
-                                )
                             }
                         }
                         when (route) {
