@@ -41,10 +41,10 @@ jobs:
       - name: Build unsigned APK
         working-directory: source/mozakra-project
         env:
-          ANDROID_SDK: ${{ env.ANDROID_HOME }}
           VERSION_CODE: "46"
           VERSION_NAME: "2.40"
         run: |
+          export ANDROID_SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
           chmod +x build.sh
           ./build.sh
           test -s build/aligned.apk
