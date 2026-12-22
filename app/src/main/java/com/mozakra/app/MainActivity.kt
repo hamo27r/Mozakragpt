@@ -400,6 +400,7 @@ private fun MozakraApp() {
                                         "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
                                         "notes" -> label("ملاحظاتي", "My notes", arabic)
                                         "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
+                                        "mycards" -> label("بطاقاتي", "My flashcards", arabic)
                                         "profile" -> label("حسابي", "My account", arabic)
                                         else -> "Mozakra"
                                     },
@@ -482,6 +483,7 @@ private fun MozakraApp() {
                             "groups" -> GroupsScreen(arabic)
                             "notes" -> NotesScreen(arabic)
                             "focus" -> FocusTimerScreen(arabic)
+                            "mycards" -> MyFlashcardsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
@@ -1259,6 +1261,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner"),
             Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes"),
             Triple(label("مؤقت التركيز", "Focus timer", arabic), Icons.Rounded.Timer, "focus")
+,            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
@@ -1275,6 +1278,218 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
     }
 }
 
+
+
+@Composable
+private fun MyFlashcardsScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("my_flashcards", Context.MODE_PRIVATE) }
+    var cards by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("cards", "[]"))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val front = item.optString("front").trim()
+                val back = item.optString("back").trim()
+                if (front.isBlank() || back.isBlank()) null else UserFlashcard(front, back)
+            }
+        }.getOrDefault(emptyList()))
+    }
+    var front by remember { mutableStateOf("") }
+    var back by remember { mutableStateOf("") }
+    var editingIndex by remember { mutableIntStateOf(-1) }
+    var reviewMode by remember { mutableStateOf(false) }
+    var reviewIndex by remember { mutableIntStateOf(0) }
+    var revealed by remember { mutableStateOf(false) }
+    var reviewedCount by remember { mutableIntStateOf(prefs.getInt("reviewed_count", 0)) }
+
+    fun persist(updated: List<UserFlashcard>) {
+        val array = JSONArray()
+        updated.forEach { card ->
+            array.put(JSONObject().put("front", card.front).put("back", card.back))
+        }
+        prefs.edit().putString("cards", array.toString()).apply()
+        cards = updated
+        if (updated.isEmpty()) {
+            reviewMode = false
+            reviewIndex = 0
+            revealed = false
+        } else if (reviewIndex >= updated.size) {
+            reviewIndex = updated.lastIndex
+        }
+    }
+
+    fun clearEditor() {
+        front = ""
+        back = ""
+        editingIndex = -1
+    }
+
+    ScreenColumn {
+        Text(label("بطاقاتي التعليمية", "My flashcards", arabic),
+            color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(label("اكتب السؤال في الأمام والإجابة في الخلف، وراجعهم وقت ما تحب.",
+            "Write a question on the front and its answer on the back, then review whenever you want.", arabic),
+            color = Muted, fontSize = 13.sp)
+        if (cards.isNotEmpty()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${cards.size}", color = Aqua, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text(label("بطاقة محفوظة", "Saved cards", arabic), color = Muted, fontSize = 12.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("$reviewedCount", color = Mint, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text(label("مراجعة مكتملة", "Reviews completed", arabic), color = Muted, fontSize = 12.sp)
+                    }
+                }
+                Button(
+                    onClick = { reviewMode = true; reviewIndex = 0; revealed = false },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Style, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("ابدأ مراجعة البطاقات", "Start reviewing", arabic))
+                }
+            }
+        }
+        if (reviewMode && cards.isNotEmpty()) {
+            val current = cards[reviewIndex.coerceIn(cards.indices)]
+            GlassPanel(Modifier.fillMaxWidth().heightIn(min = 230.dp).clickable {
+                revealed = !revealed
+            }) {
+                Text("${reviewIndex + 1} / ${cards.size}",
+                    color = Aqua, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(20.dp))
+                Text(label(if (revealed) "الإجابة" else "السؤال",
+                    if (revealed) "Answer" else "Question", arabic),
+                    color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(if (revealed) current.back else current.front,
+                    color = White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(18.dp))
+                Text(label("اضغط على البطاقة لقلبها", "Tap the card to flip it", arabic),
+                    color = Muted, fontSize = 11.sp)
+            }
+            Button(onClick = { revealed = !revealed }, modifier = Modifier.fillMaxWidth()) {
+                Text(label(if (revealed) "إظهار السؤال" else "إظهار الإجابة",
+                    if (revealed) "Show question" else "Show answer", arabic))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        reviewIndex = if (reviewIndex == 0) cards.lastIndex else reviewIndex - 1
+                        revealed = false
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(label("السابقة", "Previous", arabic), color = White) }
+                Button(
+                    onClick = {
+                        reviewedCount += 1
+                        prefs.edit().putInt("reviewed_count", reviewedCount).apply()
+                        reviewIndex = (reviewIndex + 1) % cards.size
+                        revealed = false
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(label("تمت المراجعة · التالية", "Reviewed · Next", arabic)) }
+            }
+            TextButton(onClick = { reviewMode = false; revealed = false },
+                modifier = Modifier.fillMaxWidth()) {
+                Text(label("إنهاء المراجعة", "Finish review", arabic), color = Muted)
+            }
+        }
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label(if (editingIndex >= 0) "تعديل البطاقة" else "إنشاء بطاقة جديدة",
+                if (editingIndex >= 0) "Edit flashcard" else "Create a flashcard", arabic),
+                color = Aqua, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = front,
+                onValueChange = { front = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                label = { Text(label("السؤال / وجه البطاقة", "Question / Front", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
+                )
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = back,
+                onValueChange = { back = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                label = { Text(label("الإجابة / ظهر البطاقة", "Answer / Back", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
+                )
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    val updated = cards.toMutableList()
+                    val card = UserFlashcard(front.trim(), back.trim())
+                    if (editingIndex in updated.indices) updated[editingIndex] = card
+                    else updated.add(0, card)
+                    persist(updated)
+                    clearEditor()
+                },
+                enabled = front.isNotBlank() && back.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Save, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label(if (editingIndex >= 0) "حفظ التعديل" else "حفظ البطاقة",
+                    if (editingIndex >= 0) "Save changes" else "Save flashcard", arabic))
+            }
+            if (editingIndex >= 0) {
+                TextButton(onClick = { clearEditor() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(label("إلغاء", "Cancel", arabic), color = Muted)
+                }
+            }
+        }
+
+        if (cards.isEmpty()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("لسه ما أنشأتش بطاقات. ابدأ بأول سؤال وإجابته.",
+                    "No custom cards yet. Add your first question and answer.", arabic),
+                    color = Muted, fontSize = 14.sp)
+            }
+        } else {
+            Text(label("كل البطاقات", "All flashcards", arabic),
+                color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            cards.forEachIndexed { index, card ->
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(card.front, color = White, fontWeight = FontWeight.SemiBold)
+                    Text(card.back, color = Muted, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        IconButton(onClick = {
+                            front = card.front
+                            back = card.back
+                            editingIndex = index
+                            reviewMode = false
+                        }) {
+                            Icon(Icons.Rounded.Edit,
+                                contentDescription = label("تعديل", "Edit", arabic), tint = Aqua)
+                        }
+                        IconButton(onClick = {
+                            persist(cards.filterIndexed { itemIndex, _ -> itemIndex != index })
+                            if (editingIndex == index) clearEditor()
+                            else if (editingIndex > index) editingIndex -= 1
+                        }) {
+                            Icon(Icons.Rounded.Delete,
+                                contentDescription = label("حذف", "Delete", arabic), tint = Muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun FocusTimerScreen(arabic: Boolean) {
@@ -1486,6 +1701,9 @@ private fun GroupsScreen(arabic: Boolean) {
 }
 
 private data class StudyNote(val title: String, val body: String)
+
+private data class UserFlashcard(val front: String, val back: String)
+
 
 @Composable
 private fun NotesScreen(arabic: Boolean) {
