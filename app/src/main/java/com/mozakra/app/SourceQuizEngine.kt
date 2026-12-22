@@ -18,16 +18,6 @@ internal object SourceQuizEngine {
     private val pageMarker = Regex("\\[صفحة (\\d+)\\]")
     private val sentenceSplit = Regex("[\\n.!?؟؛]+")
     private val tokenPattern = Regex("[\\p{L}][\\p{L}\\p{M}]{3,}")
-    private val stopWords = setOf(
-        "about", "after", "again", "also", "among", "because", "before", "being",
-        "between", "could", "does", "during", "each", "from", "have", "into",
-        "more", "most", "other", "over", "same", "some", "such", "than", "that",
-        "their", "there", "these", "they", "this", "those", "through", "under",
-        "very", "were", "which", "while", "with", "within", "would",
-        "التي", "الذي", "الذين", "اللاتي", "على", "الى", "إلى", "هذا", "هذه",
-        "ذلك", "تلك", "كما", "حيث", "عند", "بعد", "قبل", "بين", "خلال", "منها",
-        "عليها", "يمكن", "يكون", "تكون", "كانت", "هناك", "وهي", "وهو"
-    )
 
     private data class Sentence(val page: String, val text: String, val answer: String)
 
@@ -44,7 +34,7 @@ internal object SourceQuizEngine {
                     .mapNotNull { sentence ->
                         val terms = tokenPattern.findAll(sentence)
                             .map { it.value }
-                            .filter { normalizeStudyText(it) !in stopWords }
+                            .filter { !isStudyStopWord(it) }
                             .distinctBy(::normalizeStudyText)
                         val answer = terms.maxWithOrNull(
                             compareBy<String> { normalizeStudyText(it).length }
@@ -56,11 +46,14 @@ internal object SourceQuizEngine {
         if (sentences.size < 2) return emptyList()
 
         val frequencies = sentences.flatMap { sentence ->
-            tokenPattern.findAll(sentence.text).map { normalizeStudyText(it.value) }.toList()
+            tokenPattern.findAll(sentence.text)
+                .map { normalizeStudyText(it.value) }
+                .filter { !isStudyStopWord(it) }
+                .toList()
         }.groupingBy { it }.eachCount()
 
         val allTerms = frequencies.entries
-            .filter { it.key.length >= 4 && it.key !in stopWords }
+            .filter { it.key.length >= 4 && !isStudyStopWord(it.key) }
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .map { it.key }
 
