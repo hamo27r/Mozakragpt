@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mozakragpt-android-build
+  group: mozakragpt-android-build-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
