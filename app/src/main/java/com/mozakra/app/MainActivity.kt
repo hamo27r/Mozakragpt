@@ -1376,8 +1376,8 @@ private fun PlannerScreen(
                             if (arabic) "أدخل أرقامًا صحيحة في كل الحقول." else "Enter valid numbers in every field."
                         }
                         require(sourceTasks.all { task ->
-                            (taskPriorities[task] ?: "3").toIntOrNull() in 1..5 &&
-                                (taskWeaknesses[task] ?: "3").toIntOrNull() in 1..5
+                            ((taskPriorities[task] ?: "3").toIntOrNull()?.let { it in 1..5 } == true) &&
+                                ((taskWeaknesses[task] ?: "3").toIntOrNull()?.let { it in 1..5 } == true)
                         }) {
                             if (arabic) "الأولوية ومستوى الضعف لكل مهمة يجب أن يكونا من 1 إلى 5." else "Each task's priority and weakness must be from 1 to 5."
                         }
