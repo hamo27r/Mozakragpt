@@ -32,7 +32,6 @@ import com.mozakra.app.ui.glass.backdrop.shadow.Shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -64,7 +63,7 @@ fun LiquidGlassSurface(
             shape = { shape },
             effects = {
                 // Saturation and a light frost precede the rounded-edge lens refraction.
-                colorControls(saturation = 1.45f)
+                colorControls(saturation = 1.5f)
                 blur((2f * intensity).dp.toPx())
                 lens(
                     refractionHeight = (24f * intensity).dp.toPx(),
@@ -94,7 +93,6 @@ fun LiquidGlassSurface(
 
     Box(
         modifier = modifier
-            .shadow(12.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
             .clip(shape)
             .then(capturedGlass)
     ) {
