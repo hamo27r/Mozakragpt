@@ -717,21 +717,16 @@ private fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable Col
 
 @Composable
 private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (String) -> Unit) {
-    NavigationBar(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-            .shadow(22.dp, RoundedCornerShape(25.dp), clip = false)
-            .clip(RoundedCornerShape(25.dp))
-            .background(Brush.linearGradient(listOf(
-                Color.White.copy(.17f), Color(0xFF6B91B8).copy(.20f),
-                Color(0xFF172943).copy(.62f)
-            )))
-            .border(1.dp, Brush.linearGradient(listOf(
-                Color.White.copy(.48f), Ice.copy(.30f),
-                Color.White.copy(.08f), Aqua.copy(.20f)
-            )), RoundedCornerShape(25.dp)),
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(25.dp),
+        contentPadding = 0.dp
     ) {
+        NavigationBar(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp
+        ) {
         val entries = listOf(
             Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
             Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
