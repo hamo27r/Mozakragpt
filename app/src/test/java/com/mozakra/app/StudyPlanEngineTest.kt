@@ -45,6 +45,30 @@ class StudyPlanEngineTest {
     }
 
     @Test
+    fun rejectsPlansThatExceedTotalAvailableCapacity() {
+        assertThrows(IllegalArgumentException::class.java) {
+            StudyPlanEngine.build(
+                listOf(StudyTopic("Anatomy", 121)),
+                availableDays = 2,
+                minutesPerDay = 60
+            )
+        }
+    }
+
+    @Test
+    fun generatedPlanIsDeterministicAndPreservesEveryTopicMinute() {
+        val topics = listOf(
+            StudyTopic("Anatomy", 75, priority = 4, weakness = 5),
+            StudyTopic("Physiology", 45, priority = 2, weakness = 3)
+        )
+        val first = StudyPlanEngine.build(topics, availableDays = 3, minutesPerDay = 60)
+        val second = StudyPlanEngine.build(topics, availableDays = 3, minutesPerDay = 60)
+        assertEquals(first, second)
+        assertEquals(120, first.sumOf { it.durationMinutes })
+        assertTrue(first.all { it.dayIndex in 0..2 && it.durationMinutes in 1..60 })
+    }
+
+    @Test
     fun emptyTopicsProduceEmptyPlan() {
         assertTrue(StudyPlanEngine.build(emptyList(), 7, 90).isEmpty())
     }
