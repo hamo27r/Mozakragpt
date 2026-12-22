@@ -740,7 +740,7 @@ private fun MozakraApp() {
                             "compare" -> CompareLecturesScreen(arabic)
                             "notes" -> NotesScreen(arabic)
                             "focus" -> FocusTimerScreen(arabic)
-                            "mycards" -> MyFlashcardsScreen(arabic)
+                            "mycards" -> MyFlashcardsScreen(arabic, pdfText)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
@@ -1913,7 +1913,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
 
 
 @Composable
-private fun MyFlashcardsScreen(arabic: Boolean) {
+private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("my_flashcards", Context.MODE_PRIVATE) }
     var cards by remember {
@@ -1937,6 +1937,7 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
     var reviewIndex by remember { mutableIntStateOf(0) }
     var revealed by remember { mutableStateOf(false) }
     var reviewedCount by remember { mutableIntStateOf(prefs.getInt("reviewed_count", 0)) }
+    var sourceGenerationMessage by remember { mutableStateOf<String?>(null) }
 
     fun persist(updated: List<UserFlashcard>) {
         val array = JSONArray()
@@ -1968,6 +1969,41 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
         Text(label("اكتب السؤال في الأمام والإجابة في الخلف، وراجعهم وقت ما تحب.",
             "Write a question on the front and its answer on the back, then review whenever you want.", arabic),
             color = Muted, fontSize = 13.sp)
+        if (sourceText.isNotBlank()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("إنشاء بطاقات من المحاضرة الحالية", "Generate cards from the current lecture", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("بطاقات إكمال جملة من النص المستخرج، مع رقم الصفحة في الإجابة.", "Cloze cards generated from extracted text, with the source page in each answer.", arabic),
+                    color = Muted, fontSize = 12.sp)
+                Button(onClick = {
+                    val generated = SourceFlashcardEngine.generate(sourceText)
+                    val existing = cards.map { normalizeStudyText(it.front) }.toSet()
+                    val additions = generated.filter { normalizeStudyText(it.front) !in existing }
+                        .map { UserFlashcard(it.front, it.back) }
+                    if (additions.isNotEmpty()) {
+                        persist(additions + cards)
+                        sourceGenerationMessage = label(
+                            "تمت إضافة ${additions.size} بطاقة من المحاضرة.",
+                            "Added ${additions.size} cards from the lecture.", arabic
+                        )
+                    } else {
+                        sourceGenerationMessage = label(
+                            "لم نعثر على بطاقات جديدة مناسبة، أو أن البطاقات موجودة بالفعل.",
+                            "No new suitable cards were found, or these cards already exist.", arabic
+                        )
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.AutoAwesome, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("ولّد بطاقات من الملف", "Generate from document", arabic))
+                }
+                sourceGenerationMessage?.let { Text(it, color = Aqua, fontSize = 12.sp) }
+            }
+        } else {
+            Text(label("افتح محاضرة من شاشة «اسأل ملفك» أولًا لتوليد بطاقات من مصدرها.",
+                "Open a lecture in Ask your PDF first to generate source-based cards.", arabic),
+                color = Muted, fontSize = 11.sp)
+        }
         if (cards.isNotEmpty()) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
