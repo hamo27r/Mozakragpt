@@ -9,6 +9,8 @@
  */
 package com.mozakra.app.ui.glass.backdrop.backdrops
 
+import android.os.Build
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -171,11 +173,17 @@ class LayerBackdrop internal constructor(
             val sampled = Rect(offset, coordinates.size.toSize())
             coverageRequest?.invoke(sampled)
             lensRequest?.let { request ->
-                val scope = density as? BackdropEffectScope
-                val lens = scope?.poolLens
-                val radii = if (lens != null) scope.cornerRadii() else null
-                val outline = scope?.let { it.shape.createOutline(it.size, it.layoutDirection, it) }
-                request(scope ?: coordinates, sampled, lens, radii, outline)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val scope = density as? BackdropEffectScope
+                    val lens = scope?.poolLens
+                    val radii = if (lens != null) scope.cornerRadii() else null
+                    val outline = scope?.let { it.shape.createOutline(it.size, it.layoutDirection, it) }
+                    request(scope ?: coordinates, sampled, lens, radii, outline)
+                } else {
+                    // Pooled shader refraction is API 33+; older devices still draw
+                    // the captured backdrop without the optional pooled lens.
+                    request(coordinates, sampled, null, null, null)
+                }
             }
             // Read after the requests above: a coverage request may just have moved it.
             val origin = sourceOrigin
