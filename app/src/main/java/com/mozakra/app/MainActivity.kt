@@ -346,6 +346,9 @@ private fun MozakraApp() {
     var route by remember { mutableStateOf("home") }
     val appSettingsPrefs = remember { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) }
     var arabic by remember { mutableStateOf(appSettingsPrefs.getBoolean("arabic", true)) }
+    var glassIntensity by remember {
+        mutableFloatStateOf(appSettingsPrefs.getFloat("glass_intensity", 1f).coerceIn(0.5f, 1.5f))
+    }
     var flashIndex by remember { mutableIntStateOf(0) }
     var showFlashAnswer by remember { mutableStateOf(false) }
     val reviewPrefs = remember { context.getSharedPreferences("flashcard_review", Context.MODE_PRIVATE) }
@@ -475,7 +478,10 @@ private fun MozakraApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night)) {
-        CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            LocalGlassIntensity provides glassIntensity
+        ) {
             Box(Modifier.fillMaxSize().background(Night)) {
                 AmbientBackdrop()
                 val mainTab = route in listOf("home", "library", "progress", "settings")
@@ -521,10 +527,18 @@ private fun MozakraApp() {
                                 arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
                                 flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect
                             )
-                            "settings" -> SettingsScreen(arabic, Modifier.weight(1f), {
-                                arabic = it
-                                appSettingsPrefs.edit().putBoolean("arabic", it).apply()
-                            }, { route = "profile" })
+                            "settings" -> SettingsScreen(
+                                arabic, Modifier.weight(1f), glassIntensity,
+                                {
+                                    arabic = it
+                                    appSettingsPrefs.edit().putBoolean("arabic", it).apply()
+                                },
+                                {
+                                    glassIntensity = it
+                                    appSettingsPrefs.edit().putFloat("glass_intensity", it).apply()
+                                },
+                                { route = "profile" }
+                            )
                             "flashcards" -> FlashcardsScreen(
                                 arabic, flashIndex, showFlashAnswer, flashDueTimes[flashIndex] ?: 0L,
                                 { showFlashAnswer = !showFlashAnswer },
@@ -2079,7 +2093,8 @@ private fun NotesScreen(arabic: Boolean) {
 
 @Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
-                           setArabic: (Boolean) -> Unit, openProfile: () -> Unit) {
+                           glassIntensity: Float, setArabic: (Boolean) -> Unit,
+                           setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
@@ -2105,6 +2120,25 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 FilterChip(selected = arabic, onClick = { setArabic(true) }, label = { Text("العربية") })
                 FilterChip(selected = !arabic, onClick = { setArabic(false) }, label = { Text("English") })
             }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.WaterDrop, null, tint = Aqua)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label("قوة تأثير الزجاج", "Glass intensity", arabic), color = White)
+                    Text(
+                        label("تحكم في شفافية ولمعان الطبقات الزجاجية", "Adjust the glass tint and highlight strength", arabic),
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
+                Text("${(glassIntensity * 100).toInt()}%", color = Ice, fontWeight = FontWeight.SemiBold)
+            }
+            Slider(
+                value = glassIntensity,
+                onValueChange = setGlassIntensity,
+                valueRange = 0.5f..1.5f
+            )
         }
         listOf(
             label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
