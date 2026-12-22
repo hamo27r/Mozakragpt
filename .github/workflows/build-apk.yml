@@ -3,8 +3,9 @@ name: Build Mozakra APK
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "mozakra-project-v2.40-source.zip"
+    branches:
+      - main
+      - feat/native-compose-foundation
 
 permissions:
   contents: read
@@ -28,31 +29,20 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Check source archive
-        run: |
-          test -f mozakra-project-v2.40-source.zip
-          mkdir -p source
-          unzip -q mozakra-project-v2.40-source.zip -d source
-          test -f source/mozakra-project/build.sh
-          test -f source/mozakra-project/AndroidManifest.xml
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
-      - name: Build unsigned APK
-        working-directory: source/mozakra-project
-        env:
-          VERSION_CODE: "46"
-          VERSION_NAME: "2.40"
-        run: |
-          export ANDROID_SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
-          chmod +x build.sh
-          ./build.sh
-          test -s build/aligned.apk
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mozakra-unsigned-apk
-          path: source/mozakra-project/build/aligned.apk
+          name: mozakra-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
