@@ -55,6 +55,17 @@ private val White = Color(0xFFF5F8FF)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
+private fun searchPdfPassages(text: String, question: String): String {
+    val keywords = question.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.distinct()
+    if (keywords.isEmpty()) return "اكتب سؤالًا أوضح يحتوي على كلمات من المحاضرة."
+    val passages = text.split(Regex("[\\n.!?؟؛]+")).map { it.trim() }.filter { it.length >= 25 }
+    val ranked = passages.map { passage -> passage to keywords.count { passage.lowercase().contains(it) } }
+        .filter { it.second > 0 }.sortedByDescending { it.second }.take(4)
+    return if (ranked.isEmpty()) "لم يتم العثور على مقطع مطابق في النص المستخرج. جرّب كلمات مختلفة."
+    else ranked.joinToString("\\n\\n") { "• " + it.first.take(700) }
+}
+
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +86,7 @@ private fun MozakraApp() {
     var completedTasks by remember { mutableStateOf(setOf(0, 1)) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
+    var pdfAnswer by remember { mutableStateOf("") }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
     var pdfText by remember { mutableStateOf("") }
     var pdfLoading by remember { mutableStateOf(false) }
@@ -178,7 +190,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
                             }
-                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError) { pdfPicker.launch(arrayOf("application/pdf")) }
+                            "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it }, chatSent, { pdfAnswer = if (pdfText.isNotBlank()) searchPdfPassages(pdfText, chatText) else "اختار ملف PDF وانتظر انتهاء قراءته أولًا."; chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic)
                             "groups" -> GroupsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
@@ -622,7 +634,7 @@ private fun PlannerScreen(arabic: Boolean, completed: Set<Int>, onToggle: (Int, 
 @Composable
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
-                         pdfText: String, pdfLoading: Boolean, pdfError: String?, onPickPdf: () -> Unit) {
+                         pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String, onPickPdf: () -> Unit) {
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
@@ -665,10 +677,11 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Text(label("إرسال السؤال", "Send question", arabic))
         }
         if (sent) GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("تم تسجيل سؤالك في واجهة التجربة.", "Your question was captured in this prototype.", arabic),
+            Text(label("مقاطع مرتبطة بسؤالك من الملف", "Relevant passages from your PDF", arabic),
                 color = Aqua, fontWeight = FontWeight.Bold)
-            Text(label("لن نعرض إجابة مولّدة قبل ربط محرك الذكاء الاصطناعي ومصدر المحاضرة، حتى لا نعطيك معلومة غير موثقة.", "We won't fabricate an AI answer before connecting the AI engine and lecture source.", arabic),
-                color = Muted, fontSize = 13.sp)
+            Text(pdfAnswer, color = White, fontSize = 13.sp)
+            Text(label("دي نتائج بحث محلي بالكلمات المفتاحية، وليست إجابة من نموذج ذكاء اصطناعي.", "These are local keyword matches, not an AI-generated answer.", arabic),
+                color = Muted, fontSize = 11.sp)
         }
     }
 }
