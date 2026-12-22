@@ -906,36 +906,71 @@ private val quizQuestions = listOf(
         "ما الوظيفة الأساسية للميتوكوندريا؟", "What is the main function of mitochondria?",
         listOf("إنتاج الطاقة ATP", "تخزين المعلومات الوراثية", "تصنيع البروتين", "تكوين الغشاء الخلوي"),
         listOf("ATP production", "Genetic information storage", "Protein synthesis", "Cell membrane formation"),
-        0, "الميتوكوندريا هي الموقع الرئيسي لإنتاج ATP عبر التنفس الخلوي.",
+        0, "الميتوكوندريا موقع رئيسي لإنتاج ATP عبر التنفس الخلوي.",
         "Mitochondria are a major site of ATP production through cellular respiration."
     ),
     QuizQuestion(
         "أي عضية مسؤولة عن تصنيع البروتين؟", "Which organelle is responsible for protein synthesis?",
-        listOf("الريبوسومات", "جهاز جولجي", "الليسوسومات", "الميتوكوندريا"),
-        listOf("Ribosomes", "Golgi apparatus", "Lysosomes", "Mitochondria"),
-        0, "الريبوسومات تترجم mRNA لتكوين سلاسل عديد الببتيد.",
+        listOf("جهاز جولجي", "الريبوسومات", "الليسوسومات", "الميتوكوندريا"),
+        listOf("Golgi apparatus", "Ribosomes", "Lysosomes", "Mitochondria"),
+        1, "الريبوسومات تترجم mRNA لتكوين سلاسل عديد الببتيد.",
         "Ribosomes translate mRNA to build polypeptide chains."
     ),
     QuizQuestion(
         "ما الوحدة الوظيفية الأساسية للكلية؟", "What is the functional unit of the kidney?",
-        listOf("النفرون", "الحويصلة الهوائية", "العصبون", "الفصيص الكبدي"),
-        listOf("Nephron", "Alveolus", "Neuron", "Hepatic lobule"),
-        0, "النفرون هو الوحدة التي تقوم بترشيح الدم وتكوين البول.",
-        "The nephron filters blood and forms urine."
+        listOf("الحويصلة الهوائية", "العصبون", "النفرون", "الفصيص الكبدي"),
+        listOf("Alveolus", "Neuron", "Nephron", "Hepatic lobule"),
+        2, "النفرون هو الوحدة التي ترشح الدم وتساهم في تكوين البول.",
+        "The nephron is the functional unit that filters blood and forms urine."
     ),
     QuizQuestion(
         "أي نوع من الروابط يصل الأحماض الأمينية؟", "Which bond links amino acids?",
-        listOf("رابطة ببتيدية", "رابطة هيدروجينية", "رابطة أيونية", "رابطة جليكوسيدية"),
-        listOf("Peptide bond", "Hydrogen bond", "Ionic bond", "Glycosidic bond"),
-        0, "الرابطة الببتيدية تتكون بين مجموعة الكربوكسيل ومجموعة الأمين.",
+        listOf("رابطة هيدروجينية", "رابطة أيونية", "رابطة جليكوسيدية", "رابطة ببتيدية"),
+        listOf("Hydrogen bond", "Ionic bond", "Glycosidic bond", "Peptide bond"),
+        3, "الرابطة الببتيدية تتكون بين مجموعة الكربوكسيل ومجموعة الأمين.",
         "A peptide bond forms between the carboxyl and amino groups."
     ),
     QuizQuestion(
         "أي خلايا تكوّن الميالين في الجهاز العصبي المركزي؟", "Which cells form myelin in the CNS?",
-        listOf("الخلايا قليلة التغصن", "خلايا شوان", "الخلايا النجمية", "الخلايا الدبقية الصغيرة"),
-        listOf("Oligodendrocytes", "Schwann cells", "Astrocytes", "Microglia"),
-        0, "الخلايا قليلة التغصن تكوّن الميالين في الجهاز العصبي المركزي، وخلايا شوان في الطرفي.",
+        listOf("خلايا شوان", "الخلايا قليلة التغصن", "الخلايا النجمية", "الخلايا الدبقية الصغيرة"),
+        listOf("Schwann cells", "Oligodendrocytes", "Astrocytes", "Microglia"),
+        1, "الخلايا قليلة التغصن تكوّن الميالين في المركزي، وخلايا شوان في الطرفي.",
         "Oligodendrocytes form myelin in the CNS; Schwann cells do so in the PNS."
+    ),
+    QuizQuestion(
+        "ما الشكل المميز لكرات الدم الحمراء الطبيعية؟", "What is the typical shape of a normal red blood cell?",
+        listOf("كروية بالكامل", "مكعبة", "قرص ثنائي التقعر", "مغزلية"),
+        listOf("Perfectly spherical", "Cuboidal", "Biconcave disc", "Spindle-shaped"),
+        2, "الشكل ثنائي التقعر يزيد مساحة السطح ويساعد على مرونة الخلية.",
+        "The biconcave shape increases surface area and helps cell flexibility."
+    ),
+    QuizQuestion(
+        "ما التركيب الذي يربط خلايا عضلة القلب ميكانيكيًا وكهربائيًا؟", "What structure connects cardiac muscle cells mechanically and electrically?",
+        listOf("الأقراص المقحمة", "الزغيبات الدقيقة", "الأهداب", "الغشاء القاعدي"),
+        listOf("Intercalated discs", "Microvilli", "Cilia", "Basement membrane"),
+        0, "الأقراص المقحمة تحتوي وصلات تساعد على تماسك الخلايا وانتقال الإشارات.",
+        "Intercalated discs contain junctions that support adhesion and electrical coupling."
+    ),
+    QuizQuestion(
+        "ما المرحلة الجنينية التي تسبق الانغراس عادةً؟", "Which embryonic stage normally precedes implantation?",
+        listOf("اللاقحة فقط", "الجاسترولا", "النيورولا", "الكيسة الأريمية"),
+        listOf("Zygote only", "Gastrula", "Neurula", "Blastocyst"),
+        3, "تصل الكيسة الأريمية إلى بطانة الرحم وتبدأ عملية الانغراس.",
+        "The blastocyst reaches the uterine lining and begins implantation."
+    ),
+    QuizQuestion(
+        "كيف تعمل الإنزيمات على سرعة التفاعل؟", "How do enzymes increase reaction rates?",
+        listOf("ترفع طاقة التنشيط", "تخفض طاقة التنشيط", "تستهلك النواتج", "تغير الاتزان النهائي"),
+        listOf("Raise activation energy", "Lower activation energy", "Consume products", "Change the final equilibrium"),
+        1, "الإنزيمات تخفض طاقة التنشيط دون أن تُستهلك في التفاعل.",
+        "Enzymes lower activation energy without being consumed by the reaction."
+    ),
+    QuizQuestion(
+        "أي عملية تنقل الجزيئات مع تدرج التركيز دون استهلاك ATP مباشرة؟", "Which process moves molecules down a concentration gradient without directly using ATP?",
+        listOf("النقل النشط الأولي", "الإخراج الخلوي", "الانتشار البسيط", "مضخة الصوديوم والبوتاسيوم"),
+        listOf("Primary active transport", "Exocytosis", "Simple diffusion", "Sodium-potassium pump"),
+        2, "الانتشار البسيط نقل سلبي يحدث مع تدرج التركيز.",
+        "Simple diffusion is passive transport down a concentration gradient."
     )
 )
 
