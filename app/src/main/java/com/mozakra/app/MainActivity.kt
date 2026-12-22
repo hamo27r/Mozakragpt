@@ -248,9 +248,32 @@ private fun buildLocalPdfSummary(text: String): String {
     }.joinToString("\n\n")
 }
 
+private fun decodeImageForOcr(context: Context, uri: Uri): Bitmap {
+    // Read dimensions first so very large camera photos are not decoded at full size.
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: throw IllegalStateException("Could not inspect the selected image.")
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        throw IllegalStateException("The selected file is not a supported image.")
+    }
+
+    // 2560px keeps text readable for OCR while limiting memory use on phones.
+    val maxDimension = 2560
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > maxDimension) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    } ?: throw IllegalStateException("Could not decode the selected image.")
+}
+
 private fun extractImageText(context: Context, uri: Uri): PdfReadResult {
-    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-        ?: throw IllegalStateException("Could not decode the selected image.")
+    val bitmap = decodeImageForOcr(context, uri)
     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     var tess: TessBaseAPI? = null
     var arabicUnavailable = false
