@@ -277,31 +277,6 @@ private fun extractImageText(context: Context, uri: Uri): PdfReadResult {
     }
 }
 
-private fun searchPdfPassages(text: String, question: String): String {
-    val normalizedQuestion = question.lowercase()
-        .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
-        .replace(Regex("[أإآ]"), "ا").replace("ى", "ي")
-    val keywords = normalizedQuestion.split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.length > 1 }.distinct()
-    if (keywords.isEmpty()) return "اكتب سؤالًا أوضح يحتوي على كلمات من المحاضرة."
-    val pages = text.split(Regex("(?=\\[صفحة \\d+\\])"))
-    val ranked = pages.flatMap { pageBlock ->
-        val pageNumber = Regex("\\[صفحة (\\d+)\\]").find(pageBlock)?.groupValues?.get(1) ?: "؟"
-        val body = pageBlock.replace(Regex("^\\[صفحة \\d+\\]"), "")
-        body.split(Regex("[\\n.!?؟؛]+")).map { it.trim() }
-            .filter { it.length >= 25 }
-            .map { passage ->
-                val normalized = passage.lowercase()
-                    .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
-                    .replace(Regex("[أإآ]"), "ا").replace("ى", "ي")
-                Triple(passage, pageNumber, keywords.count { normalized.contains(it) })
-            }
-    }.filter { it.third > 0 }.sortedByDescending { it.third }.take(4)
-    return if (ranked.isEmpty()) "لم يتم العثور على مقطع مطابق في النص المستخرج. جرّب كلمات مختلفة."
-    else ranked.joinToString("\n\n") { "صفحة " + it.second + ": " + it.first.take(700) }
-}
-
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
