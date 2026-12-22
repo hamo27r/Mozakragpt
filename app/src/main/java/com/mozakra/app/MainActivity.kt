@@ -1931,26 +1931,57 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
 private fun FocusTimerScreen(arabic: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("focus_timer", Context.MODE_PRIVATE) }
-    var selectedMinutes by remember { mutableIntStateOf(25) }
-    var remainingSeconds by remember { mutableIntStateOf(25 * 60) }
-    var isRunning by remember { mutableStateOf(false) }
+    var selectedMinutes by remember { mutableIntStateOf(prefs.getInt("selected_minutes", 25).coerceIn(15, 45)) }
+    var endAtMillis by remember { mutableLongStateOf(prefs.getLong("end_at", 0L)) }
+    var remainingSeconds by remember {
+        mutableIntStateOf(
+            if (endAtMillis > 0L) ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L)
+                .coerceIn(0L, selectedMinutes * 60L).toInt()
+            else prefs.getInt("remaining_seconds", selectedMinutes * 60).coerceIn(0, selectedMinutes * 60)
+        )
+    }
+    var isRunning by remember { mutableStateOf(endAtMillis > System.currentTimeMillis()) }
     var sessions by remember { mutableIntStateOf(prefs.getInt("sessions", 0)) }
     var totalMinutes by remember { mutableIntStateOf(prefs.getInt("total_minutes", 0)) }
 
-    LaunchedEffect(isRunning, remainingSeconds) {
-        if (isRunning) {
-            if (remainingSeconds > 0) {
-                delay(1000L)
-                remainingSeconds -= 1
-            } else {
-                isRunning = false
-                sessions += 1
-                totalMinutes += selectedMinutes
-                prefs.edit()
-                    .putInt("sessions", sessions)
-                    .putInt("total_minutes", totalMinutes)
-                    .apply()
-                remainingSeconds = selectedMinutes * 60
+    fun persistTimer() {
+        prefs.edit()
+            .putInt("selected_minutes", selectedMinutes)
+            .putInt("remaining_seconds", remainingSeconds)
+            .putLong("end_at", endAtMillis)
+            .apply()
+    }
+
+    fun finishSession() {
+        isRunning = false
+        endAtMillis = 0L
+        sessions += 1
+        totalMinutes += selectedMinutes
+        remainingSeconds = selectedMinutes * 60
+        prefs.edit()
+            .putInt("sessions", sessions)
+            .putInt("total_minutes", totalMinutes)
+            .putInt("remaining_seconds", remainingSeconds)
+            .putLong("end_at", 0L)
+            .apply()
+    }
+
+    LaunchedEffect(isRunning, endAtMillis) {
+        if (endAtMillis > 0L) {
+            if (endAtMillis <= System.currentTimeMillis()) {
+                finishSession()
+            } else if (isRunning) {
+                while (isRunning && endAtMillis > 0L) {
+                    val left = ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L)
+                        .coerceAtLeast(0L).toInt()
+                    remainingSeconds = left
+                    prefs.edit().putInt("remaining_seconds", left).apply()
+                    if (left == 0) {
+                        finishSession()
+                        break
+                    }
+                    delay(500L)
+                }
             }
         }
     }
@@ -1977,6 +2008,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
                             if (!isRunning) {
                                 selectedMinutes = minutes
                                 remainingSeconds = minutes * 60
+                                persistTimer()
                             }
                         },
                         label = { Text("$minutes ${label("دقيقة", "min", arabic)}") },
@@ -1996,7 +2028,19 @@ private fun FocusTimerScreen(arabic: Boolean) {
             )
             Spacer(Modifier.height(20.dp))
             Button(
-                onClick = { isRunning = !isRunning },
+                onClick = {
+                    if (isRunning) {
+                        remainingSeconds = ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L)
+                            .coerceIn(0L, selectedMinutes * 60L).toInt()
+                        isRunning = false
+                        endAtMillis = 0L
+                        persistTimer()
+                    } else {
+                        endAtMillis = System.currentTimeMillis() + remainingSeconds * 1000L
+                        isRunning = true
+                        persistTimer()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
@@ -2007,7 +2051,9 @@ private fun FocusTimerScreen(arabic: Boolean) {
             OutlinedButton(
                 onClick = {
                     isRunning = false
+                    endAtMillis = 0L
                     remainingSeconds = selectedMinutes * 60
+                    persistTimer()
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -2032,8 +2078,8 @@ private fun FocusTimerScreen(arabic: Boolean) {
                 }
             }
         }
-        Text(label("المؤقت يعمل داخل التطبيق فقط؛ لا يرسل إشعارات عند إغلاق التطبيق.",
-            "The timer runs inside the app and does not send notifications after the app is closed.", arabic),
+        Text(label("يُستعاد الوقت الصحيح عند الرجوع للتطبيق حتى لو انتقلت لشاشة أخرى أو أُغلق التطبيق. لا يرسل المؤقت إشعارات بعد الإغلاق.",
+            "The timer restores the correct remaining time when you return, even after leaving the screen or closing the app. It does not send notifications after closure.", arabic),
             color = Muted, fontSize = 11.sp)
     }
 }
