@@ -115,6 +115,7 @@ fun LiquidGlassSurface(
         modifier = modifier
             .clip(shape)
             .then(capturedGlass)
+            .touchGlow(shape)
             .specularRim(shape, strength = if (dockMaterial) 0.42f else 0.55f)
     ) {
         Column(
