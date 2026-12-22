@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 
 val LocalGlassIntensity = compositionLocalOf { 1f }
 val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
-val LocalHazeState = compositionLocalOf<HazeState?> { null }
 
 /**
  * Mozakra's shared glass surface foundation.
