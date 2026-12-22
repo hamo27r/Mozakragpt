@@ -2474,6 +2474,28 @@ private fun NotesScreen(arabic: Boolean) {
 }
 
 @Composable
+private fun AcademicProfileField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    arabicLabel: String,
+    englishLabel: String,
+    arabic: Boolean
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(label(arabicLabel, englishLabel, arabic)) },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = White, unfocusedTextColor = White,
+            focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+            focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
+        )
+    )
+}
+
+@Composable
 private fun AcademicProfileSettings(arabic: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("academic_profile", Context.MODE_PRIVATE) }
@@ -2486,21 +2508,6 @@ private fun AcademicProfileSettings(arabic: Boolean) {
     var subject by remember { mutableStateOf(prefs.getString("subject", "").orEmpty()) }
     var saved by remember { mutableStateOf(false) }
 
-    fun field(value: String, update: (String) -> Unit, ar: String, en: String) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = { update(it); saved = false },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text(label(ar, en, arabic)) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = White, unfocusedTextColor = White,
-                focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
-                focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
-            )
-        )
-    }
-
     GlassPanel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.School, null, tint = Aqua)
@@ -2512,13 +2519,13 @@ private fun AcademicProfileSettings(arabic: Boolean) {
                     color = Muted, fontSize = 12.sp)
             }
         }
-        field(university, { university = it }, "الجامعة", "University")
-        field(faculty, { faculty = it }, "الكلية", "Faculty")
-        field(program, { program = it }, "البرنامج أو التخصص", "Program or major")
-        field(academicYear, { academicYear = it }, "السنة الدراسية", "Academic year")
-        field(semester, { semester = it }, "الفصل الدراسي", "Semester")
-        field(module, { module = it }, "الموديل أو المرحلة", "Module or block")
-        field(subject, { subject = it }, "المادة الحالية", "Current subject")
+        AcademicProfileField(university, { university = it; saved = false }, "الجامعة", "University", arabic)
+        AcademicProfileField(faculty, { faculty = it; saved = false }, "الكلية", "Faculty", arabic)
+        AcademicProfileField(program, { program = it; saved = false }, "البرنامج أو التخصص", "Program or major", arabic)
+        AcademicProfileField(academicYear, { academicYear = it; saved = false }, "السنة الدراسية", "Academic year", arabic)
+        AcademicProfileField(semester, { semester = it; saved = false }, "الفصل الدراسي", "Semester", arabic)
+        AcademicProfileField(module, { module = it; saved = false }, "الموديل أو المرحلة", "Module or block", arabic)
+        AcademicProfileField(subject, { subject = it; saved = false }, "المادة الحالية", "Current subject", arabic)
         Button(
             onClick = {
                 prefs.edit()
