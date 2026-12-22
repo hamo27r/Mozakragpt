@@ -14,7 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
@@ -37,6 +47,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 val LocalGlassIntensity = compositionLocalOf { 1f }
 val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
@@ -65,6 +79,7 @@ fun LiquidGlassSurface(
         label = "glass-reflection-phase"
     )
 
+    val lightAngle = rememberGlassLightAngle()
     val backdrop = LocalLiquidGlassBackdrop.current
     val capturedGlass = if (backdrop != null) {
         Modifier.drawBackdrop(
@@ -100,7 +115,7 @@ fun LiquidGlassSurface(
             .shadow(26.dp, shape, clip = false, ambientColor = Color(0x664B8BCB), spotColor = Color(0x885B9ED8))
             .clip(shape)
             .then(capturedGlass)
-            .exhaleSpecularRim(shape, intensity, phase)
+            .exhaleSpecularRim(shape, intensity, phase, lightAngle)
     ) {
         // Soft localized light blooms create the curved, illuminated glass edge.
         // They remain subtle so text contrast is preserved across dark backgrounds.
@@ -151,10 +166,17 @@ fun LiquidGlassSurface(
 private fun Modifier.exhaleSpecularRim(
     shape: androidx.compose.ui.graphics.Shape,
     intensity: Float,
-    phase: Float
+    phase: Float,
+    lightAngle: Float
 ): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val edge = Path().apply { addOutline(outline) }
+    val radians = lightAngle * (PI.toFloat() / 180f)
+    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+    val reach = (size.width * size.width + size.height * size.height).let { kotlin.math.sqrt(it) } * 0.5f
+    val direction = Offset(cos(radians), sin(radians))
+    val lightStart = center - direction * reach
+    val lightEnd = center + direction * reach
     val light = Brush.linearGradient(
         colorStops = arrayOf(
             0f to Color.White.copy(alpha = 0.76f),
@@ -163,8 +185,8 @@ private fun Modifier.exhaleSpecularRim(
             0.82f to Color(0xFFBDEBFF).copy(alpha = 0.10f),
             1f to Color.White.copy(alpha = 0.48f + 0.08f * phase)
         ),
-        start = Offset.Zero,
-        end = Offset(size.width, size.height)
+        start = lightStart,
+        end = lightEnd
     )
     onDrawWithContent {
         drawContent()
@@ -190,4 +212,48 @@ private fun Modifier.exhaleSpecularRim(
             )
         }
     }
+}
+
+
+/**
+ * Low-cost device-tilt lighting. The sensor is active only while this glass surface is composed,
+ * and remains at its resting angle when motion is disabled or battery saver is active.
+ */
+@Composable
+private fun rememberGlassLightAngle(): Float {
+    val context = LocalContext.current
+    val angle = remember { mutableFloatStateOf(45f) }
+    DisposableEffect(context) {
+        val animationsEnabled = runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        }.getOrDefault(true)
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = manager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (!animationsEnabled || power?.isPowerSaveMode == true || manager == null || sensor == null) {
+            onDispose { }
+        } else {
+            var smoothed = 45f
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    val x = (event.values[0] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+                    val y = (event.values[1] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+                    val target = (45f + x * 34f - (y - 0.55f) * 12f).coerceIn(8f, 82f)
+                    smoothed += (target - smoothed) * 0.12f
+                    if (kotlin.math.abs(smoothed - angle.floatValue) >= 0.4f) {
+                        angle.floatValue = smoothed
+                    }
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+            onDispose { manager.unregisterListener(listener) }
+        }
+    }
+    return angle.floatValue
 }
