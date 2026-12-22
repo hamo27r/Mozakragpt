@@ -110,9 +110,8 @@ private fun extractPlainText(context: Context, uri: Uri): PdfReadResult {
             }
         }
     }
-    val body = output.toString().trim()
     return PdfReadResult(
-        if (body.isBlank()) "" else "[صفحة 1]\n$body",
+        preparePlainTextSource(output.toString()),
         ocrUnavailable = false
     )
 }
