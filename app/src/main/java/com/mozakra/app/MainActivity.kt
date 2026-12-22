@@ -288,8 +288,18 @@ private fun MozakraApp() {
         mutableStateOf((0 until flashQuestions.size).associateWith { reviewPrefs.getLong("due_$it", 0L) })
     }
     val plannerPrefs = remember { context.getSharedPreferences("study_planner", Context.MODE_PRIVATE) }
+    val defaultPlannerTasks = listOf(
+        "Review Anatomy lecture",
+        "Solve 20 Physiology questions",
+        "Review flashcards",
+        "Read Biochemistry summary"
+    )
+    var plannerTasks by remember {
+        mutableStateOf(plannerPrefs.getString("tasks", null)?.split("\n")
+            ?.filter { it.isNotBlank() } ?: defaultPlannerTasks)
+    }
     var completedTasks by remember {
-        mutableStateOf((0 until 4).filter { plannerPrefs.getBoolean("task_$it", false) }.toSet())
+        mutableStateOf(plannerPrefs.getStringSet("completed", emptySet())?.toSet() ?: emptySet())
     }
     val quizStatsPrefs = remember { context.getSharedPreferences("quiz_stats", Context.MODE_PRIVATE) }
     var quizAttempts by remember { mutableIntStateOf(quizStatsPrefs.getInt("attempts", 0)) }
@@ -393,7 +403,7 @@ private fun MozakraApp() {
                             "home" -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                             "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
                             "progress" -> ProgressScreen(
-                                arabic, Modifier.weight(1f), completedTasks.size,
+                                arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
                                 flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect
                             )
                             "settings" -> SettingsScreen(arabic, Modifier.weight(1f), { arabic = it }, { route = "profile" })
@@ -427,10 +437,27 @@ private fun MozakraApp() {
                                     quizAnswer = -1
                                     quizChecked = false
                                 })
-                            "planner" -> PlannerScreen(arabic, completedTasks) { index, checked ->
-                                completedTasks = if (checked) completedTasks + index else completedTasks - index
-                                plannerPrefs.edit().putBoolean("task_$index", checked).apply()
-                            }
+                            "planner" -> PlannerScreen(
+                                arabic, plannerTasks, completedTasks,
+                                onToggle = { task, checked ->
+                                    completedTasks = if (checked) completedTasks + task else completedTasks - task
+                                    plannerPrefs.edit().putStringSet("completed", completedTasks).apply()
+                                },
+                                onAdd = { task ->
+                                    if (task.isNotBlank() && task !in plannerTasks) {
+                                        plannerTasks = plannerTasks + task.trim()
+                                        plannerPrefs.edit().putString("tasks", plannerTasks.joinToString("\n")).apply()
+                                    }
+                                },
+                                onRemove = { task ->
+                                    plannerTasks = plannerTasks - task
+                                    completedTasks = completedTasks - task
+                                    plannerPrefs.edit()
+                                        .putString("tasks", plannerTasks.joinToString("\n"))
+                                        .putStringSet("completed", completedTasks)
+                                        .apply()
+                                }
+                            )
                             "pdf" -> AskPdfScreen(
                                 arabic, chatText,
                                 { chatText = it; chatSent = false; pdfAnswer = "" },
@@ -723,6 +750,7 @@ private fun ProgressScreen(
     arabic: Boolean,
     modifier: Modifier = Modifier,
     completedTasks: Int,
+    taskTotal: Int,
     reviewedCards: Int,
     quizAttempts: Int,
     quizCorrect: Int
@@ -734,7 +762,7 @@ private fun ProgressScreen(
         Text(label("أرقام محسوبة من نشاطك المحفوظ على الجهاز", "Metrics calculated from your activity saved on this device", arabic),
             color = Muted, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard(label("مهام مكتملة", "Tasks completed", arabic), "$completedTasks / 4",
+            StatCard(label("مهام مكتملة", "Tasks completed", arabic), "$completedTasks / $taskTotal",
                 Icons.Rounded.CheckCircle, Modifier.weight(1f))
             StatCard(label("بطاقات راجعتها", "Cards reviewed", arabic), "$reviewedCards / ${flashQuestions.size}",
                 Icons.Rounded.Style, Modifier.weight(1f))
@@ -750,7 +778,7 @@ private fun ProgressScreen(
                 color = White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             Text(label("المهام المنجزة", "Completed tasks", arabic), color = Muted, fontSize = 12.sp)
-            LinearProgressIndicator(progress = { completedTasks / 4f },
+            LinearProgressIndicator(progress = { completedTasks / taskTotal.coerceAtLeast(1).toFloat() },
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Aqua, trackColor = Color.White.copy(.1f))
             Spacer(Modifier.height(16.dp))
@@ -971,29 +999,77 @@ private fun QuizScreen(
 }
 
 @Composable
-private fun PlannerScreen(arabic: Boolean, completed: Set<Int>, onToggle: (Int, Boolean) -> Unit) {
-    val tasks = if (arabic) listOf("مراجعة محاضرة Anatomy", "حل 20 سؤال Physiology", "مراجعة Flashcards", "قراءة ملخص Biochemistry")
-        else listOf("Review Anatomy lecture", "Solve 20 Physiology questions", "Review flashcards", "Read Biochemistry summary")
+private fun PlannerScreen(
+    arabic: Boolean,
+    tasks: List<String>,
+    completed: Set<String>,
+    onToggle: (String, Boolean) -> Unit,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit
+) {
+    var newTask by remember { mutableStateOf("") }
+    val defaultArabic = mapOf(
+        "Review Anatomy lecture" to "مراجعة محاضرة Anatomy",
+        "Solve 20 Physiology questions" to "حل 20 سؤال Physiology",
+        "Review flashcards" to "مراجعة Flashcards",
+        "Read Biochemistry summary" to "قراءة ملخص Biochemistry"
+    )
     ScreenColumn {
-        Text(label("خطة اليوم", "Today's plan", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(label("خطة المذاكرة", "Study planner", arabic),
+            color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
-            Text("${completed.size} / ${tasks.size}", color = Aqua, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("${completed.size} / ${tasks.size}", color = Aqua,
+                fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text(label("مهام مكتملة", "Tasks completed", arabic), color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
-            LinearProgressIndicator(progress = { completed.size / tasks.size.toFloat() },
-                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape), color = Aqua,
-                trackColor = Color.White.copy(.1f))
+            LinearProgressIndicator(
+                progress = { completed.size / tasks.size.coerceAtLeast(1).toFloat() },
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                color = Aqua, trackColor = Color.White.copy(.1f)
+            )
         }
-        tasks.forEachIndexed { index, task ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = newTask,
+                onValueChange = { newTask = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = { Text(label("مهمة جديدة...", "Add a study task...", arabic), color = Muted) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    cursorColor = Ice
+                ),
+                shape = RoundedCornerShape(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = { onAdd(newTask.trim()); newTask = "" },
+                enabled = newTask.isNotBlank()
+            ) { Icon(Icons.Rounded.Add, contentDescription = label("إضافة", "Add", arabic)) }
+        }
+        tasks.forEach { task ->
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = index in completed, onCheckedChange = { onToggle(index, it) },
-                        colors = CheckboxDefaults.colors(checkedColor = Aqua, uncheckedColor = Muted))
-                    Text(task, color = White, modifier = Modifier.weight(1f))
+                    Checkbox(
+                        checked = task in completed,
+                        onCheckedChange = { onToggle(task, it) },
+                        colors = CheckboxDefaults.colors(checkedColor = Aqua, uncheckedColor = Muted)
+                    )
+                    Text(
+                        if (arabic) defaultArabic[task] ?: task else task,
+                        color = White,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onRemove(task) }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = label("حذف المهمة", "Delete task", arabic),
+                            tint = Muted)
+                    }
                 }
             }
         }
-        Text(label("يمكنك تعديل خطتك وإضافة مهام لاحقاً.", "Plan editing and custom tasks will be expanded in a later update.", arabic),
+        Text(label("مهامك محفوظة على هذا الجهاز ويمكنك تعديلها في أي وقت.",
+            "Your tasks are saved on this device and can be edited anytime.", arabic),
             color = Muted, fontSize = 12.sp)
     }
 }
