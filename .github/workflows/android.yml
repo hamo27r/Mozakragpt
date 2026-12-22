@@ -1,7 +1,5 @@
 name: Android Build
 on:
-  push:
-    branches: [ "main", "feature/liquid-glass-foundation" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
