@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // AI quotas are written only by the Admin SDK in trusted Cloud Functions.
+    // Client access to backend collections remains denied until explicit
+    // per-feature authentication and membership rules are implemented.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
