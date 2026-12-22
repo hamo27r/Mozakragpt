@@ -1305,8 +1305,21 @@ private fun PlannerScreen(
     var planDays by remember { mutableStateOf("7") }
     var minutesPerDay by remember { mutableStateOf("90") }
     var minutesPerTopic by remember { mutableStateOf("30") }
-    val taskPriorities = remember { mutableStateMapOf<String, String>() }
-    val taskWeaknesses = remember { mutableStateMapOf<String, String>() }
+    val plannerPrefs = LocalContext.current.getSharedPreferences("study_planner", Context.MODE_PRIVATE)
+    val taskPriorities = remember {
+        mutableStateMapOf<String, String>().apply {
+            tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }.forEach { task ->
+                put(task, plannerPrefs.getString("priority_$task", "3") ?: "3")
+            }
+        }
+    }
+    val taskWeaknesses = remember {
+        mutableStateMapOf<String, String>().apply {
+            tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }.forEach { task ->
+                put(task, plannerPrefs.getString("weakness_$task", "3") ?: "3")
+            }
+        }
+    }
     var planError by remember { mutableStateOf<String?>(null) }
     val defaultArabic = mapOf(
         "Review Anatomy lecture" to "مراجعة محاضرة Anatomy",
@@ -1454,7 +1467,11 @@ private fun PlannerScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = taskPriorities[task] ?: "3",
-                                onValueChange = { taskPriorities[task] = it.filter(Char::isDigit).take(1) },
+                                onValueChange = {
+                                    val value = it.filter(Char::isDigit).take(1)
+                                    taskPriorities[task] = value
+                                    plannerPrefs.edit().putString("priority_$task", value).apply()
+                                },
                                 modifier = Modifier.weight(1f), singleLine = true,
                                 label = { Text(label("الأولوية 1–5", "Priority 1–5", arabic)) },
                                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
@@ -1462,7 +1479,11 @@ private fun PlannerScreen(
                             )
                             OutlinedTextField(
                                 value = taskWeaknesses[task] ?: "3",
-                                onValueChange = { taskWeaknesses[task] = it.filter(Char::isDigit).take(1) },
+                                onValueChange = {
+                                    val value = it.filter(Char::isDigit).take(1)
+                                    taskWeaknesses[task] = value
+                                    plannerPrefs.edit().putString("weakness_$task", value).apply()
+                                },
                                 modifier = Modifier.weight(1f), singleLine = true,
                                 label = { Text(label("الضعف 1–5", "Weakness 1–5", arabic)) },
                                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
