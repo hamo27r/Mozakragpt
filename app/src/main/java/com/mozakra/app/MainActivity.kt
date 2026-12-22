@@ -747,6 +747,7 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
             )
         }
     }
+    }
 }
 
 @Composable
