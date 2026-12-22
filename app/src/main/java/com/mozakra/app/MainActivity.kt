@@ -2213,6 +2213,27 @@ private fun NotesScreen(arabic: Boolean) {
     var searchQuery by remember { mutableStateOf("") }
     var editingIndex by remember { mutableIntStateOf(-1) }
 
+    val exportNotesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val exportText = notes.joinToString("\n\n------------------------------\n\n") { note ->
+                "${note.title}\n\n${note.body}"
+            }
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { writer ->
+                    writer.write(exportText)
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (saved.isSuccess) label("تم تصدير الملاحظات", "Notes exported", arabic)
+                else label("تعذر تصدير الملاحظات", "Could not export notes", arabic),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     fun persist(updated: List<StudyNote>) {
         val array = JSONArray()
         updated.forEach { note ->
@@ -2240,6 +2261,16 @@ private fun NotesScreen(arabic: Boolean) {
         Text(label("أنشئ ملاحظاتك وعدّلها وابحث فيها. تظل محفوظة على هذا الجهاز فقط.",
             "Create, edit and search your notes. They stay on this device only.", arabic),
             color = Muted, fontSize = 13.sp)
+        if (notes.isNotEmpty()) {
+            OutlinedButton(
+                onClick = { exportNotesLauncher.launch("Mozakra-study-notes.txt") },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("تصدير كل الملاحظات", "Export all notes", arabic))
+            }
+        }
         GlassPanel(Modifier.fillMaxWidth()) {
             if (editingIndex >= 0) {
                 Text(label("تعديل الملاحظة", "Edit note", arabic),
