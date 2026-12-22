@@ -1,0 +1,6 @@
+Backdrop rendering code in this application is vendored from Kyant0/backdrop v2.0.0.
+Original project: https://github.com/Kyant0/backdrop
+Copyright 2025 Kyant0.
+Licensed under the Apache License, Version 2.0.
+The source files have been relocated into the Mozakragpt package namespace.
+The complete license is available as Apache-2.0.txt in this directory.
