@@ -193,7 +193,7 @@ private fun MozakraApp() {
                                 completedTasks = if (checked) completedTasks + index else completedTasks - index
                             }
                             "pdf" -> AskPdfScreen(arabic, chatText, { chatText = it; chatSent = false; pdfAnswer = "" }, chatSent, { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true }, selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer) { pdfPicker.launch(arrayOf("application/pdf")) }
-                            "tutor" -> TutorScreen(arabic)
+                            "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
@@ -689,33 +689,32 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
 }
 
 @Composable
-private fun TutorScreen(arabic: Boolean) {
+private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
     ScreenColumn {
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text("Mozakra Intelligence", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("مركز مساعدك الدراسي: شرح، تلخيص، أسئلة، وخطط مراجعة.", "Your study hub for explanations, summaries, questions and revision plans.", arabic),
+            Text(label("مركز مساعدك الدراسي: اختار المهمة المناسبة، وهيفتح لك الأداة المتاحة حاليًا.", "Your study hub: choose a task to open the available study tool.", arabic),
                 color = Muted, fontSize = 13.sp)
         }
-        listOf(
-            Triple(label("اشرح لي موضوعاً", "Explain a topic", arabic), Icons.Rounded.Psychology, label("شرح مبسط ومتدرج", "Step-by-step explanation", arabic)),
-            Triple(label("أنشئ اختباراً", "Create a test", arabic), Icons.Rounded.Quiz, label("أسئلة حسب المستوى", "Level-based questions", arabic)),
-            Triple(label("لخّص محاضرة", "Summarize a lecture", arabic), Icons.Rounded.Description, label("ملخص منظم ونقاط مهمة", "Structured summary and key points", arabic)),
-            Triple(label("قارن محاضرتين", "Compare lectures", arabic), Icons.Rounded.CompareArrows, label("اكتشف أوجه التشابه والاختلاف", "Find similarities and differences", arabic))
-        ).forEach { (title, icon, subtitle) ->
-            GlassPanel(Modifier.fillMaxWidth().clickable { }) {
+        val tools = listOf(
+            Triple(label("اسأل عن محاضرتك", "Ask your lecture", arabic), Icons.Rounded.Psychology, "pdf"),
+            Triple(label("أنشئ اختبارًا", "Create a test", arabic), Icons.Rounded.Quiz, "quiz"),
+            Triple(label("راجع البطاقات", "Review flashcards", arabic), Icons.Rounded.Style, "flashcards"),
+            Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner")
+        )
+        tools.forEach { (title, icon, destination) ->
+            GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, null, tint = Aqua)
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(title, color = White, fontWeight = FontWeight.SemiBold)
-                        Text(subtitle, color = Muted, fontSize = 12.sp)
-                    }
+                    Text(title, color = White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.ArrowForward, null, tint = Muted)
                 }
             }
         }
-        Text(label("ملاحظة: محرك الذكاء الاصطناعي والربط بالحسابات والسحابة لم يتم توصيلهم بعد.", "Note: the AI engine, accounts and cloud sync are not connected yet.", arabic),
+        Text(label("تنبيه: الأدوات تفتح وظائف التطبيق الحالية. توليد الشرح والملخصات بالذكاء الاصطناعي ومزامنة الحساب لم يتم توصيلهما بعد.", "These shortcuts open existing app tools. AI-generated explanations, summaries and account sync are not connected yet.", arabic),
             color = Muted, fontSize = 12.sp)
     }
 }
