@@ -90,3 +90,40 @@ class PdfTextToolsTest {
     }
 
 }
+
+class SpacedRepetitionTest {
+    @Test
+    fun againSchedulesShortRetryAndResetsRepetitions() {
+        val result = SpacedRepetition.schedule(0, 1_000L, 8, 4, 2.4)
+        assertEquals(0, result.intervalDays)
+        assertEquals(0, result.repetitions)
+        assertEquals(601_000L, result.dueAt)
+        assertEquals(2.2, result.easeFactor, 0.0001)
+    }
+
+    @Test
+    fun goodUsesProgressiveIntervals() {
+        val first = SpacedRepetition.schedule(2, 0L, 0, 0, 2.5)
+        val second = SpacedRepetition.schedule(2, 0L, first.intervalDays, first.repetitions, first.easeFactor)
+        val third = SpacedRepetition.schedule(2, 0L, second.intervalDays, second.repetitions, second.easeFactor)
+        assertEquals(1, first.intervalDays)
+        assertEquals(3, second.intervalDays)
+        assertTrue(third.intervalDays > second.intervalDays)
+        assertEquals(3, third.repetitions)
+    }
+
+    @Test
+    fun easyIncreasesEaseAndSchedulesLongerThanGood() {
+        val good = SpacedRepetition.schedule(2, 0L, 3, 2, 2.5)
+        val easy = SpacedRepetition.schedule(3, 0L, 3, 2, 2.5)
+        assertTrue(easy.easeFactor > good.easeFactor)
+        assertTrue(easy.intervalDays > good.intervalDays)
+    }
+
+    @Test
+    fun invalidRatingIsRejected() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            SpacedRepetition.schedule(4, 0L, 0, 0, 2.5)
+        }
+    }
+}
