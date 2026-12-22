@@ -30,6 +30,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
