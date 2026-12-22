@@ -1373,6 +1373,8 @@ private fun NotesScreen(arabic: Boolean) {
     }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    var editingIndex by remember { mutableIntStateOf(-1) }
 
     fun persist(updated: List<StudyNote>) {
         val array = JSONArray()
@@ -1383,12 +1385,29 @@ private fun NotesScreen(arabic: Boolean) {
         notes = updated
     }
 
+    fun clearEditor() {
+        title = ""
+        body = ""
+        editingIndex = -1
+    }
+
+    val visibleNotes = notes.withIndex().filter { (_, note) ->
+        val query = searchQuery.trim()
+        query.isBlank() || note.title.contains(query, ignoreCase = true) ||
+            note.body.contains(query, ignoreCase = true)
+    }
+
     ScreenColumn {
         Text(label("ملاحظاتي الدراسية", "My study notes", arabic),
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text(label("ملاحظاتك محفوظة على هذا الجهاز فقط.", "Your notes are saved locally on this device only.", arabic),
+        Text(label("أنشئ ملاحظاتك وعدّلها وابحث فيها. تظل محفوظة على هذا الجهاز فقط.",
+            "Create, edit and search your notes. They stay on this device only.", arabic),
             color = Muted, fontSize = 13.sp)
         GlassPanel(Modifier.fillMaxWidth()) {
+            if (editingIndex >= 0) {
+                Text(label("تعديل الملاحظة", "Edit note", arabic),
+                    color = Aqua, fontWeight = FontWeight.Bold)
+            }
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
@@ -1398,8 +1417,7 @@ private fun NotesScreen(arabic: Boolean) {
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = White, unfocusedTextColor = White,
                     focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
-                    focusedLabelColor = Ice, unfocusedLabelColor = Muted,
-                    cursorColor = Ice
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
                 )
             )
             Spacer(Modifier.height(8.dp))
@@ -1413,8 +1431,7 @@ private fun NotesScreen(arabic: Boolean) {
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = White, unfocusedTextColor = White,
                     focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
-                    focusedLabelColor = Ice, unfocusedLabelColor = Muted,
-                    cursorColor = Ice
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
                 )
             )
             Spacer(Modifier.height(10.dp))
@@ -1422,18 +1439,47 @@ private fun NotesScreen(arabic: Boolean) {
                 onClick = {
                     val cleanBody = body.trim()
                     val cleanTitle = title.trim().ifBlank { cleanBody.lineSequence().first().take(48) }
-                    persist(listOf(StudyNote(cleanTitle, cleanBody)) + notes)
-                    title = ""
-                    body = ""
+                    val updated = notes.toMutableList()
+                    if (editingIndex in updated.indices) {
+                        updated[editingIndex] = StudyNote(cleanTitle, cleanBody)
+                    } else {
+                        updated.add(0, StudyNote(cleanTitle, cleanBody))
+                    }
+                    persist(updated)
+                    clearEditor()
                 },
                 enabled = body.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Rounded.Save, null)
                 Spacer(Modifier.width(8.dp))
-                Text(label("حفظ الملاحظة", "Save note", arabic))
+                Text(label(if (editingIndex >= 0) "حفظ التعديل" else "حفظ الملاحظة",
+                    if (editingIndex >= 0) "Save changes" else "Save note", arabic))
+            }
+            if (editingIndex >= 0) {
+                TextButton(onClick = { clearEditor() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(label("إلغاء التعديل", "Cancel editing", arabic), color = Muted)
+                }
             }
         }
+
+        if (notes.isNotEmpty()) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Aqua) },
+                placeholder = { Text(label("ابحث في الملاحظات...", "Search notes...", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted,
+                    cursorColor = Ice
+                )
+            )
+        }
+
         if (notes.isEmpty()) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Text(label("لسه مفيش ملاحظات. اكتب أول ملخص أو نقطة مهمة هنا.",
@@ -1441,15 +1487,35 @@ private fun NotesScreen(arabic: Boolean) {
                     color = Muted, fontSize = 14.sp)
             }
         } else {
-            Text(label("الملاحظات المحفوظة", "Saved notes", arabic),
+            Text(label("الملاحظات المحفوظة (${visibleNotes.size})", "Saved notes (${visibleNotes.size})", arabic),
                 color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            notes.forEachIndexed { index, note ->
+            if (visibleNotes.isEmpty()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("مفيش ملاحظات مطابقة للبحث.", "No notes match your search.", arabic),
+                        color = Muted, fontSize = 14.sp)
+                }
+            }
+            visibleNotes.forEach { indexed ->
+                val index = indexed.index
+                val note = indexed.value
                 GlassPanel(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(note.title.ifBlank { label("بدون عنوان", "Untitled", arabic) },
                             color = White, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f))
-                        IconButton(onClick = { persist(notes.filterIndexed { i, _ -> i != index }) }) {
+                        IconButton(onClick = {
+                            title = note.title
+                            body = note.body
+                            editingIndex = index
+                        }) {
+                            Icon(Icons.Rounded.Edit,
+                                contentDescription = label("تعديل", "Edit", arabic), tint = Aqua)
+                        }
+                        IconButton(onClick = {
+                            persist(notes.filterIndexed { i, _ -> i != index })
+                            if (editingIndex == index) clearEditor()
+                            else if (editingIndex > index) editingIndex -= 1
+                        }) {
                             Icon(Icons.Rounded.Delete,
                                 contentDescription = label("حذف", "Delete", arabic), tint = Muted)
                         }
