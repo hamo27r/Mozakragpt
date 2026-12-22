@@ -2247,6 +2247,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
     }
 
     fun finishSession() {
+        recordStudyActivity(context)
         isRunning = false
         endAtMillis = 0L
         sessions += 1
@@ -2390,9 +2391,19 @@ private fun FocusTimerScreen(arabic: Boolean) {
 private fun GroupsScreen(arabic: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("study_community", Context.MODE_PRIVATE) }
-    var completedDays by remember {
-        mutableStateOf((1..7).filter { prefs.getBoolean("challenge_day_$it", false) }.toSet())
+    val todayEpochDay = java.time.LocalDate.now().toEpochDay()
+    var challengeStartDay by remember {
+        mutableLongStateOf(prefs.getLong("challenge_start_day", -1L).let { saved ->
+            if (saved >= 0L) saved else todayEpochDay.also {
+                prefs.edit().putLong("challenge_start_day", it).apply()
+            }
+        })
     }
+    val activityDays = remember {
+        prefs.getStringSet("activity_days", emptySet())
+            ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
+    }
+    val completedDays = StudyActivityTracker.completedChallengeDays(challengeStartDay, activityDays)
     val groups = listOf(
         label("مجموعة Anatomy", "Anatomy study group", arabic),
         label("مجموعة Foundation", "Foundation study group", arabic)
@@ -2412,6 +2423,11 @@ private fun GroupsScreen(arabic: Boolean) {
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(label(
+                "يُحتسب اليوم تلقائيًا عند حل سؤال أو مراجعة بطاقة أو إكمال مهمة أو جلسة تركيز أو حفظ ملاحظة.",
+                "A day is recorded automatically when you answer a quiz, review a card, complete a task or focus session, or save a note.",
+                arabic
+            ), color = Muted, fontSize = 11.sp)
             Text(label("${completedDays.size} من 7 أيام مكتملة", "${completedDays.size} of 7 days completed", arabic),
                 color = Aqua, fontSize = 13.sp)
             LinearProgressIndicator(
@@ -2419,21 +2435,33 @@ private fun GroupsScreen(arabic: Boolean) {
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Mint, trackColor = Color.White.copy(.1f)
             )
-            (1..7).forEach { day ->
+            (0..6).forEach { offset ->
+                val day = offset + 1
+                val isComplete = offset in completedDays
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = day in completedDays,
-                        onCheckedChange = { checked ->
-                            completedDays = if (checked) completedDays + day else completedDays - day
-                            prefs.edit().putBoolean("challenge_day_$day", checked).apply()
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted)
+                    Icon(
+                        if (isComplete) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isComplete) Mint else Muted
                     )
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        if (arabic) "اليوم $day · ذاكر وراجع تقدمك" else "Day $day · Study and review your progress",
-                        color = White
+                        if (arabic) "اليوم $day · ${if (isComplete) "تم تسجيل مذاكرة" else "سجّل نشاطًا دراسيًا"}"
+                        else "Day $day · ${if (isComplete) "Study activity recorded" else "Complete a study activity"}",
+                        color = if (isComplete) Mint else White
                     )
                 }
+            }
+            OutlinedButton(
+                onClick = {
+                    challengeStartDay = todayEpochDay
+                    prefs.edit().putLong("challenge_start_day", todayEpochDay).apply()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("ابدأ التحدي من جديد", "Restart challenge", arabic))
             }
             OutlinedButton(
                 onClick = {
