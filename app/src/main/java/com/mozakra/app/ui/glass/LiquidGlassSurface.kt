@@ -37,6 +37,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -123,11 +126,9 @@ fun LiquidGlassSurface(
 @Composable
 private fun rememberGlassLightAngle(enabled: Boolean): () -> Float {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val angle = remember { mutableFloatStateOf(45f) }
-    DisposableEffect(context, enabled) {
-        if (!enabled) {
-            onDispose { }
-        } else {
+    DisposableEffect(context, lifecycle, enabled) {
         val animationsEnabled = runCatching {
             Settings.Global.getFloat(
                 context.contentResolver,
@@ -139,15 +140,16 @@ private fun rememberGlassLightAngle(enabled: Boolean): () -> Float {
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val sensor = manager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        if (!animationsEnabled || power?.isPowerSaveMode == true || manager == null || sensor == null) {
+        if (!enabled || !animationsEnabled || power?.isPowerSaveMode == true || manager == null || sensor == null) {
+            angle.floatValue = 45f
             onDispose { }
         } else {
             var smoothed = 45f
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
-                    val x = (event.values[0] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
-                    val y = (event.values[1] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
-                    val target = (45f + x * 34f - (y - 0.55f) * 12f).coerceIn(8f, 82f)
+                    val roll = (event.values[0] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+                    val pitch = ((event.values[1] / SensorManager.GRAVITY_EARTH) - 0.57f).coerceIn(-1f, 1f)
+                    val target = 45f + roll * 40f - pitch * 15f
                     smoothed += (target - smoothed) * 0.12f
                     if (kotlin.math.abs(smoothed - angle.floatValue) >= 0.4f) {
                         angle.floatValue = smoothed
@@ -155,9 +157,21 @@ private fun rememberGlassLightAngle(enabled: Boolean): () -> Float {
                 }
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
             }
-            manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
-            onDispose { manager.unregisterListener(listener) }
-        }
+            fun start() { manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI) }
+            fun stop() { manager.unregisterListener(listener) }
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> start()
+                    Lifecycle.Event.ON_PAUSE -> stop()
+                    else -> Unit
+                }
+            }
+            lifecycle.addObserver(observer)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
+            onDispose {
+                lifecycle.removeObserver(observer)
+                stop()
+            }
         }
     }
     return remember(angle) { { angle.floatValue } }
