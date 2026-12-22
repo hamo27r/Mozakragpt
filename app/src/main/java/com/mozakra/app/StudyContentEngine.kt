@@ -22,17 +22,10 @@ internal object StudyContentEngine {
     private val pageMarker = Regex("\\[صفحة (\\d+)\\]")
     private val tokenPattern = Regex("[^\\p{L}\\p{N}]+")
 
-    private val stopWords = setOf(
-        "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
-        "have", "has", "into", "their", "there", "which", "when", "where", "what",
-        "من", "في", "على", "الى", "عن", "هو", "هي", "هذا", "هذه", "ذلك",
-        "التي", "الذي", "كما", "مع", "كان", "تكون", "يكون", "بين", "بعد", "قبل"
-    )
-
     fun retrieve(text: String, query: String, limit: Int = 4): List<StudySourcePassage> {
         if (text.isBlank() || query.isBlank() || limit <= 0) return emptyList()
 
-        val queryTerms = terms(query).filter { it.length > 1 && it !in stopWords }.toSet()
+        val queryTerms = terms(query).filter { it.length > 1 && !isStudyStopWord(it) }.toSet()
         if (queryTerms.isEmpty()) return emptyList()
 
         val pages = text.split(Regex("(?=\\[صفحة \\d+\\])"))
@@ -43,7 +36,8 @@ internal object StudyContentEngine {
                 .map(String::trim)
                 .filter { it.length >= 25 }
                 .map { passage ->
-                    val passageTerms = terms(passage).filter { it.length > 1 && it !in stopWords }
+                    val passageTerms = terms(passage)
+                        .filter { it.length > 1 && !isStudyStopWord(it) }
                     val matched = queryTerms.intersect(passageTerms.toSet())
                     StudySourcePassage(page, passage, matched, 0.0)
                 }
