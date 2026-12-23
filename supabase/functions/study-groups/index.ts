@@ -144,7 +144,7 @@ Deno.serve(async (req: Request) => {
     case "posts_create": {
       const groupId = typeof body?.groupId === "string" ? body.groupId.trim() : "";
       const postBody = typeof body?.body === "string"
-        ? body.body.replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, "").trim()
+        ? body.body.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim()
         : "";
       const postType = body?.postType === "announcement" ? "announcement" : "note";
       if (!UUID_PATTERN.test(groupId)) return json(400, { error: "Invalid study group." });
