@@ -3807,7 +3807,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
                 label("يمكنك ضبط قوة الزجاج من شريط التحكم أعلاه. خيارات المظهر الإضافية لم تُضف بعد.", "Glass intensity is adjustable above. Additional appearance options have not been added yet.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
-                label("الملاحظات والخطط والبطاقات محفوظة محليًا على هذا الجهاز. تسجيل الدخول والمزامنة السحابية غير مفعّلين.", "Notes, plans and flashcards are stored locally on this device. Sign-in and cloud sync are not enabled.", arabic)),
+                label("الميزات المحلية تعمل على الجهاز. الحساب والمزامنة السحابية يحتاجان إعداد Firebase الخاص بالتطبيق.", "Local study features work on this device. Account and cloud sync require the publisher Firebase configuration.", arabic)),
             Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
                 label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
         ).forEach { (icon, title, description) ->
