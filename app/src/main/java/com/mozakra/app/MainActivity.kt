@@ -3695,7 +3695,7 @@ private fun ProfileScreen(arabic: Boolean) {
         }
     }
 
-    fun applyCloudStores(stores: Map<String, Map<String, Any>>): Boolean {
+    fun applyCloudStores(stores: Map<String, Map<String, *>>): Boolean {
         return stores.all { (name, values) ->
             val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
             values.forEach { (key, value) ->
@@ -3742,7 +3742,7 @@ private fun ProfileScreen(arabic: Boolean) {
                     "The publisher must add the app's Firebase configuration and enable Email/Password Authentication before accounts can be used.",
                     arabic
                 ), color = Color(0xFFFFD28A), fontSize = 12.sp)
-            } else if (account == null || account.isAnonymous) {
+            } else if (account?.isAnonymous != false) {
                 OutlinedTextField(
                     value = email, onValueChange = { email = it.take(254) },
                     modifier = Modifier.fillMaxWidth(),
