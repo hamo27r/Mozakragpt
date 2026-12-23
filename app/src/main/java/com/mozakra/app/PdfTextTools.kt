@@ -118,8 +118,10 @@ internal fun splitTextForSpeech(text: String, maxChars: Int = 3_000): List<Strin
                 flush()
                 current.append(part)
             }
+            // Emit each sentence as its own TTS chunk; never merge sentence boundaries.
+            flush()
         }
-        // Keep paragraph boundaries in the spoken output instead of merging paragraphs.
+        // Paragraph boundaries are preserved because each paragraph is flushed independently.
         flush()
     }
     flush()
