@@ -20,8 +20,8 @@ internal data class StudyAssistantResponse(val answer: String)
 internal object StudyAssistantClient {
     /**
      * Calls the authenticated, App Check protected studyAssistant callable.
-     * The app intentionally falls back to its offline engines when Firebase is
-     * not configured or the network service is unavailable.
+     * The UI reports a setup or service error when cloud AI is unavailable;
+     * separate offline study tools remain available.
      */
     suspend fun run(
         context: Context,
