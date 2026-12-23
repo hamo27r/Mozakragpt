@@ -3649,6 +3649,9 @@ private fun LocalBackupSettings(arabic: Boolean) {
                     val restored = runCatching {
                         if (!applyStores(backup.stores)) throw IllegalStateException("Could not restore app preferences.")
                         backup.lectureLibrary?.let { LocalLectureLibrary.restoreFromBackup(context, it) }
+                        val reminders = context.getSharedPreferences(StudyReminderAlarm.PREFS, Context.MODE_PRIVATE)
+                        if (reminders.getBoolean("enabled", false)) StudyReminderAlarm.scheduleNext(context)
+                        else StudyReminderAlarm.cancel(context)
                         true
                     }.getOrDefault(false)
                     if (!restored) {
@@ -3656,6 +3659,9 @@ private fun LocalBackupSettings(arabic: Boolean) {
                         previousLibrary?.let { oldLibrary ->
                             runCatching { LocalLectureLibrary.restoreFromBackup(context, oldLibrary) }
                         }
+                        val reminders = context.getSharedPreferences(StudyReminderAlarm.PREFS, Context.MODE_PRIVATE)
+                        if (reminders.getBoolean("enabled", false)) StudyReminderAlarm.scheduleNext(context)
+                        else StudyReminderAlarm.cancel(context)
                         backupError = label(
                             "فشلت الاستعادة؛ تمت محاولة إعادة البيانات السابقة.",
                             "Restore failed; the previous data was rolled back where possible.",
