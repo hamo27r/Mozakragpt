@@ -2723,6 +2723,8 @@ private fun GroupsScreen(arabic: Boolean) {
     var groupName by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf("") }
     var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
+    var groupLeaderboards by remember { mutableStateOf(emptyMap<String, List<GroupLeaderboardEntry>>()) }
+    var progressMessage by remember { mutableStateOf<String?>(null) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var inviteToShare by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -2836,6 +2838,58 @@ private fun GroupsScreen(arabic: Boolean) {
                 Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
                 Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; groupError = null
+                            scope.launch {
+                                runCatching { StudyGroupClient.recordDailyProgress(context, group.groupId) }
+                                    .onSuccess { (points, streak) ->
+                                        progressMessage = label("تم تسجيل نشاط اليوم · $points نقطة · سلسلة $streak يوم",
+                                            "Today's activity recorded · $points points · $streak-day streak", arabic)
+                                        groupLeaderboards = groupLeaderboards + (group.groupId to
+                                            runCatching { StudyGroupClient.leaderboard(context, group.groupId) }.getOrDefault(emptyList()))
+                                    }
+                                    .onFailure { groupError = it.localizedMessage ?: "Could not record today's progress." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.EmojiEvents, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("تسجيل نشاط اليوم", "Record today's progress", arabic))
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; groupError = null
+                            scope.launch {
+                                runCatching { StudyGroupClient.leaderboard(context, group.groupId) }
+                                    .onSuccess { entries -> groupLeaderboards = groupLeaderboards + (group.groupId to entries) }
+                                    .onFailure { groupError = it.localizedMessage ?: "Could not load leaderboard." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Leaderboard, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("عرض لوحة المتصدرين", "View leaderboard", arabic))
+                }
+                if (progressMessage != null) Text(progressMessage!!, color = Mint, fontSize = 12.sp)
+                groupLeaderboards[group.groupId]?.forEach { entry ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("#${entry.rank}", color = Aqua, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(10.dp))
+                        Text(entry.displayName, color = White, modifier = Modifier.weight(1f))
+                        Text("${entry.points} pts · ${entry.streak}d", color = Muted, fontSize = 11.sp)
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         if (!busy) {
