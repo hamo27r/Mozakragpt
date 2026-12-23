@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
       console.error("Profile update failed:", error.message);
       return json(503, { error: "Could not save your profile." });
     }
-    return json(200, { profile: data });
+    return json(200, { profile: data, isAnonymous: userData.user.is_anonymous === true });
   }
 
   return json(400, { error: "Unsupported profile action." });
