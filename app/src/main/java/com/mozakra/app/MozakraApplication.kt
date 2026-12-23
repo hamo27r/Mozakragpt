@@ -12,7 +12,7 @@ class MozakraApplication : Application() {
         // publisher adds that project file, the app remains fully offline-capable.
         val firebaseApp = FirebaseApp.initializeApp(this) ?: return
         val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
-        if (BuildConfig.DEBUG) {
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             val factoryClass = Class.forName("com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory")
             val factory = factoryClass.getMethod("getInstance").invoke(null) as com.google.firebase.appcheck.AppCheckProviderFactory
             appCheck.installAppCheckProviderFactory(factory)
