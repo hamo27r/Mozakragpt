@@ -1,7 +1,7 @@
 name: Supabase AI backend checks
 on:
   pull_request:
-    branches: [ "feature/liquid-glass-foundation" ]
+    branches: [ "feature/liquid-glass-foundation", "feat/cloud-study-sync" ]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
