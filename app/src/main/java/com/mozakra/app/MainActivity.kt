@@ -412,10 +412,16 @@ private fun MozakraApp() {
                         } else null
                     }
             }.getOrNull()
-            selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-document.pdf"
+            val lectureTitle = displayName?.takeIf { it.isNotBlank() } ?: "study-document.pdf"
+            selectedPdf = lectureTitle
             Thread {
                 val result = runCatching {
                     extractPdfText(context.applicationContext, uri)
+                }
+                val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
+                    runCatching {
+                        LocalLectureLibrary.save(context.applicationContext, lectureTitle, readResult.text, "application/pdf")
+                    }.exceptionOrNull()?.message
                 }
                 Handler(Looper.getMainLooper()).post {
                     pdfLoading = false
@@ -425,6 +431,9 @@ private fun MozakraApp() {
                             pdfError = "Some scanned pages could not be read. Arabic OCR downloads its language model the first time and needs an internet connection for that initial setup."
                         } else if (readResult.text.isBlank()) {
                             pdfError = "No readable text was found in this PDF. Scanned pages may need clearer images."
+                        }
+                        if (librarySaveError != null) {
+                            pdfError = listOfNotNull(pdfError, "Library save: $librarySaveError").joinToString("\n")
                         }
                     }.onFailure {
                         pdfError = it.localizedMessage ?: "Could not read this PDF."
@@ -450,7 +459,7 @@ private fun MozakraApp() {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            selectedPdf = runCatching {
+            val lectureTitle = runCatching {
                 context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { cursor ->
                         if (cursor.moveToFirst()) {
@@ -459,14 +468,23 @@ private fun MozakraApp() {
                         } else null
                     }
             }.getOrNull()?.takeIf { it.isNotBlank() } ?: "study-notes.txt"
+            selectedPdf = lectureTitle
             Thread {
                 val result = runCatching { extractPlainText(context.applicationContext, uri) }
+                val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
+                    runCatching {
+                        LocalLectureLibrary.save(context.applicationContext, lectureTitle, readResult.text, "text/plain")
+                    }.exceptionOrNull()?.message
+                }
                 Handler(Looper.getMainLooper()).post {
                     pdfLoading = false
                     result.onSuccess { readResult ->
                         pdfText = readResult.text
                         if (readResult.text.isBlank()) {
                             pdfError = "The selected text file is empty."
+                        }
+                        if (librarySaveError != null) {
+                            pdfError = listOfNotNull(pdfError, "Library save: $librarySaveError").joinToString("\n")
                         }
                     }.onFailure { pdfError = it.localizedMessage ?: "Could not read this text file." }
                 }
@@ -590,7 +608,26 @@ private fun MozakraApp() {
                         ) { destination ->
                         when (destination) {
                             "home" -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
-                            "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
+                            "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it }) { lecture ->
+                                runCatching { LocalLectureLibrary.read(context, lecture) }
+                                    .onSuccess { text ->
+                                        selectedPdf = lecture.title
+                                        pdfText = text
+                                        pdfSummary = ""
+                                        pdfAnswer = ""
+                                        chatText = ""
+                                        chatSent = false
+                                        pdfError = null
+                                        route = "pdf"
+                                    }
+                                    .onFailure {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            label("تعذر فتح المحاضرة المحفوظة", "Could not open saved lecture", arabic),
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
                             "progress" -> ProgressScreen(
                                 arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
                                 flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect,
@@ -1010,61 +1047,114 @@ private fun ToolTile(title: String, icon: androidx.compose.ui.graphics.vector.Im
 }
 
 @Composable
-private fun LibraryScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (String) -> Unit) {
+private fun LibraryScreen(
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+    openRoute: (String) -> Unit,
+    onOpenLecture: (SavedLecture) -> Unit
+) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
-    val subjects = listOf(
-        Triple("Anatomy", "التشريح", "12 lectures · 4 reviewed"),
-        Triple("Physiology", "الفسيولوجي", "9 lectures · 3 reviewed"),
-        Triple("Biochemistry", "الكيمياء الحيوية", "15 lectures · 6 reviewed"),
-        Triple("Histology", "الأنسجة", "8 lectures · 2 reviewed"),
-        Triple("Embryology", "الأجنة", "7 lectures · 1 reviewed")
-    )
+    val lectures = remember {
+        mutableStateListOf<SavedLecture>().apply {
+            addAll(LocalLectureLibrary.list(context))
+        }
+    }
     ScreenColumn(modifier) {
         Text(label("مكتبتك الدراسية", "Your study library", arabic),
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text(label("موادك ومحاضراتك في مكان واحد", "Your subjects and lectures in one place", arabic),
+        Text(label("محاضراتك المستوردة محفوظة محليًا ويمكنك فتحها مرة أخرى.", "Imported lectures are saved locally and can be reopened anytime.", arabic),
             color = Muted, fontSize = 13.sp)
-        OutlinedTextField(value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text(label("ابحث عن مادة...", "Search subjects...", arabic), color = Muted) },
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text(label("ابحث عن محاضرة...", "Search saved lectures...", arabic), color = Muted) },
             leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Muted) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = White, unfocusedTextColor = White,
                 focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
                 cursorColor = Ice
-            ), shape = RoundedCornerShape(18.dp))
-        GlassPanel(Modifier.fillMaxWidth().clickable { open("pdf") }) {
+            ),
+            shape = RoundedCornerShape(18.dp)
+        )
+        GlassPanel(Modifier.fillMaxWidth().clickable { openRoute("pdf") }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.CloudUpload, null, tint = Aqua, modifier = Modifier.size(30.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(label("أضف محاضرة أو ملف", "Add a lecture or file", arabic),
                         color = White, fontWeight = FontWeight.Bold)
-                    Text(label("PDF · صور · ملاحظات", "PDF · Images · Notes", arabic),
+                    Text(label("PDF أو ملف نصي — يتم حفظ النص المستخرج داخل التطبيق", "PDF or text file — extracted text is saved inside the app", arabic),
                         color = Muted, fontSize = 12.sp)
                 }
                 Icon(Icons.Rounded.Add, null, tint = Ice)
             }
         }
-        subjects.filter { (if (arabic) it.second else it.first).contains(query, true) ||
-            it.first.contains(query, true) }.forEachIndexed { index, subject ->
-            GlassPanel(Modifier.fillMaxWidth().clickable { open("pdf") }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
-                        .background(listOf(Ice, Aqua, Violet, Mint, Ice)[index % 5].copy(.17f)),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MenuBook, null, tint = listOf(Ice, Aqua, Violet, Mint, Ice)[index % 5])
+        val filtered = lectures.filter { it.title.contains(query.trim(), ignoreCase = true) }
+        Text(label("المحاضرات المحفوظة (${lectures.size})", "Saved lectures (${lectures.size})", arabic),
+            color = White, fontWeight = FontWeight.Bold)
+        if (filtered.isEmpty()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.MenuBook, null, tint = Muted, modifier = Modifier.size(28.dp))
+                Text(
+                    if (lectures.isEmpty()) label(
+                        "لسه مفيش محاضرات محفوظة. أضف PDF أو ملفًا نصيًا عشان يظهر هنا.",
+                        "No saved lectures yet. Add a PDF or text file to see it here.",
+                        arabic
+                    ) else label("لا توجد محاضرات تطابق البحث.", "No lectures match your search.", arabic),
+                    color = Muted, fontSize = 13.sp
+                )
+            }
+        } else {
+            filtered.forEach { lecture ->
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                                .background(Aqua.copy(.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.MenuBook, null, tint = Aqua)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            Modifier.weight(1f).clickable { onOpenLecture(lecture) },
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(lecture.title, color = White, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${lecture.wordCount} " + label("كلمة", "words", arabic) +
+                                    " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(lecture.createdAtMillis)),
+                                color = Muted, fontSize = 11.sp
+                            )
+                            Text(label("اضغط لفتح المحاضرة", "Tap to open lecture", arabic),
+                                color = Ice, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = {
+                            if (LocalLectureLibrary.delete(context, lecture.id)) {
+                                lectures.remove(lecture)
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    label("تعذر حذف المحاضرة", "Could not delete lecture", arabic),
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }) {
+                            Icon(Icons.Rounded.DeleteOutline,
+                                contentDescription = label("حذف", "Delete", arabic), tint = Muted)
+                        }
                     }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (arabic) subject.second else subject.first,
-                            color = White, fontWeight = FontWeight.SemiBold)
-                        Text(subject.third, color = Muted, fontSize = 11.sp)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
                 }
             }
         }
+        Text(label(
+            "المحتوى المحفوظ نص مستخرج من الملف؛ احتفظ بنسختك الأصلية من PDF أو الصور.",
+            "Saved content is extracted text; keep your original PDF or image files.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -2965,12 +3055,262 @@ private fun AcademicProfileSettings(arabic: Boolean) {
 }
 
 @Composable
+private fun LocalBackupSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    var pendingBackup by remember { mutableStateOf<LocalBackupSnapshot?>(null) }
+    var backupError by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val stores = LocalBackupCodec.allowedStores.associateWith { name ->
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                }
+                LocalBackupCodec.encode(stores)
+            }.mapCatching { json ->
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(json)
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (result.isSuccess) label("تم إنشاء النسخة الاحتياطية", "Backup created", arabic)
+                else label("تعذر إنشاء النسخة الاحتياطية", "Could not create backup", arabic),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            backupError = result.exceptionOrNull()?.message
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= LocalBackupCodec.MAX_BACKUP_BYTES) {
+                            "Backup is larger than the 5 MB safety limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalStateException("Could not read the selected file.")
+                LocalBackupCodec.decode(bytes.toString(Charsets.UTF_8))
+            }
+            result.onSuccess {
+                pendingBackup = it
+                backupError = null
+            }.onFailure {
+                backupError = it.message ?: "Invalid backup file."
+            }
+        }
+    }
+
+    fun applyStores(stores: Map<String, Map<String, *>>): Boolean {
+        return stores.all { (name, values) ->
+            val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            values.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> throw IllegalArgumentException("Unsupported backup value.")
+                }
+            }
+            editor.commit()
+        }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Backup, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("نسخة احتياطية لبياناتك", "Local data backup", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label(
+                    "احفظ الملاحظات والبطاقات والخطة والتقدم والإعدادات الدراسية في ملف واحد.",
+                    "Save notes, flashcards, planner tasks, progress and academic settings in one file.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { exportLauncher.launch("Mozakra-backup.json") },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("تصدير", "Export", arabic))
+            }
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileUpload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("استعادة", "Restore", arabic))
+            }
+        }
+        Text(label(
+            "الاستعادة تستبدل البيانات المحلية المشمولة في النسخة الحالية. لن تتغير ملفاتك خارج التطبيق.",
+            "Restore replaces the included local app data. Files outside the app are not changed.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
+        backupError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+    }
+
+    pendingBackup?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingBackup = null },
+            title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore", arabic)) },
+            text = {
+                Text(label(
+                    "الملف يحتوي على ${backup.entryCount} عنصرًا في ${backup.stores.size} أقسام. استعادة النسخة ستحل محل البيانات المحلية الحالية في هذه الأقسام. هل تريد المتابعة؟",
+                    "This file contains ${backup.entryCount} entries across ${backup.stores.size} sections. Restoring replaces the current local data in those sections. Continue?",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val previous = backup.stores.keys.associateWith { name ->
+                        context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                    }
+                    val restored = runCatching { applyStores(backup.stores) }.getOrDefault(false)
+                    if (!restored) {
+                        applyStores(previous)
+                        backupError = label(
+                            "فشلت الاستعادة؛ تمت محاولة إعادة البيانات السابقة.",
+                            "Restore failed; the previous data was rolled back where possible.",
+                            arabic
+                        )
+                    } else {
+                        backupError = null
+                        android.widget.Toast.makeText(
+                            context,
+                            label("تمت الاستعادة. سيعاد تشغيل الشاشة لتحديث البيانات.", "Restore complete. The screen will reload to refresh data.", arabic),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        pendingBackup = null
+                        (context as? ComponentActivity)?.recreate()
+                    }
+                }) { Text(label("استعادة البيانات", "Restore data", arabic)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBackup = null }) {
+                    Text(label("إلغاء", "Cancel", arabic))
+                }
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun StudyReminderSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(StudyReminderAlarm.PREFS, Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var hour by remember { mutableIntStateOf(prefs.getInt("hour", 20).coerceIn(0, 23)) }
+    var minute by remember { mutableIntStateOf(prefs.getInt("minute", 0).coerceIn(0, 59)) }
+
+    fun saveReminder(isEnabled: Boolean, selectedHour: Int = hour, selectedMinute: Int = minute) {
+        prefs.edit()
+            .putBoolean("enabled", isEnabled)
+            .putInt("hour", selectedHour)
+            .putInt("minute", selectedMinute)
+            .apply()
+        enabled = isEnabled
+        hour = selectedHour
+        minute = selectedMinute
+        if (isEnabled) StudyReminderAlarm.scheduleNext(context) else StudyReminderAlarm.cancel(context)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            saveReminder(true)
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                label("يجب السماح بالإشعارات لتفعيل التذكير.", "Allow notifications to enable reminders.", arabic),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.NotificationsActive, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("تذكير المذاكرة اليومي", "Daily study reminder", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("إشعار محلي في الوقت الذي تختاره.", "A local notification at the time you choose.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = { checked ->
+                    if (checked && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        !StudyReminderAlarm.isNotificationAllowed(context)) {
+                        permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        saveReminder(checked)
+                    }
+                }
+            )
+        }
+        OutlinedButton(
+            onClick = {
+                android.app.TimePickerDialog(
+                    context,
+                    { _, selectedHour, selectedMinute ->
+                        saveReminder(enabled, selectedHour, selectedMinute)
+                    },
+                    hour,
+                    minute,
+                    false
+                ).show()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Schedule, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("وقت التذكير: %02d:%02d".format(hour, minute),
+                "Reminder time: %02d:%02d".format(hour, minute), arabic))
+        }
+        Text(label(
+            "التذكير يعمل على هذا الجهاز فقط، وموعد الإشعار تقريبي وقد يتأخر حسب وضع توفير الطاقة.",
+            "Reminders run on this device only. Delivery time is approximate and may be delayed by battery optimization.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
                            setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
+        LocalBackupSettings(arabic)
+        StudyReminderSettings(arabic)
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Person, null, tint = Aqua)
@@ -3016,7 +3356,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
         }
         listOf(
             Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
-                label("إعدادات التذكير غير مفعّلة بعد؛ لا توجد تنبيهات مجدولة حاليًا.", "Reminder scheduling is not enabled yet; no notifications are currently scheduled.", arabic)),
+                label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic)),
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
                 label("يمكنك ضبط قوة الزجاج من شريط التحكم أعلاه. خيارات المظهر الإضافية لم تُضف بعد.", "Glass intensity is adjustable above. Additional appearance options have not been added yet.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
