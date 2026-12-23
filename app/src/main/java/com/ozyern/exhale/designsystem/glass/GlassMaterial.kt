@@ -193,13 +193,13 @@ object GlassMaterial {
         val tintAlpha = TintAlphaMin + (TintAlphaMax - TintAlphaMin) * l.coerceAtMost(0.6f) / 0.6f
         val d = darkness(l)
         if (d <= 0f) return lerp(hue, Color.Black, intensity.tintDepth.coerceIn(0f, 1f))
-            .copy(alpha = (tintAlpha * intensity.tintScale).coerceIn(0f, MaxTintAlpha))
+            .copy(alpha = (tintAlpha * intensity.tintScale).coerceIn(0f, TintAlphaMax))
         val clear = lerp(Color.White, base, 0.12f)
         val clearAlpha = ClearTintAlphaMin + (ClearTintAlphaMax - ClearTintAlphaMin) * d
         val color = lerp(hue, clear, d)
         return lerp(color, Color.Black, intensity.tintDepth.coerceIn(0f, 1f))
             .copy(alpha = ((tintAlpha + (clearAlpha - tintAlpha) * d) * intensity.tintScale)
-                .coerceIn(0f, MaxTintAlpha))
+                .coerceIn(0f, TintAlphaMax))
     }
 
     /** WCAG contrast ratio of two opaque colours, 1..21. */
