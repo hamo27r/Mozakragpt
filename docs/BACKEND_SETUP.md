@@ -15,7 +15,7 @@ Security controls:
 - The OpenAI key is a Firebase Secret Manager secret, never an Android resource or repository value.
 - The model name is a Firebase parameter named `OPENAI_MODEL`.
 - Each user is limited to 15 requests per UTC day and one request per 8 seconds.
-- Input lengths and task types are validated; provider output is capped.
+- Input lengths and task types are validated (up to 50,000 source characters); provider output is capped, with a larger budget for comprehensive summaries.
 - Lecture text and questions are not written to Firestore or application logs.
 - OpenAI Responses API storage is disabled with `store: false`.
 
@@ -34,15 +34,14 @@ The source text is still sent to the configured AI provider to generate an answe
 9. Set the model parameter when prompted for `OPENAI_MODEL`; use a model enabled for the project's provider account.
 10. Build the backend with `npm --prefix functions test`, then deploy with `firebase deploy --only functions,firestore:rules`.
 11. The Android build applies the Google Services Gradle plugin only when `app/google-services.json` exists. Add the config file for package `com.mozakra.app`, rebuild, and verify that Firebase initializes. The app then installs App Check (debug provider in debug builds; Play Integrity in release builds).
-12. The Ask Your PDF screen calls `studyAssistant` for tutor answers, AI summaries, and five source-grounded MCQs. The Study Community screen calls invite-only group endpoints and private progress/leaderboard endpoints. The account screen supports email/password registration, sign-in, password reset, and explicit cloud upload/restore through `saveStudyData` and `loadStudyData`. These require Firebase setup and deployed Functions; the UI reports setup/service errors rather than pretending cloud operations succeeded.
+12. The Ask Your PDF screen calls `studyAssistant` for tutor answers, AI summaries, and five source-grounded MCQs. The Study Community screen calls invite-only group endpoints and private progress/leaderboard endpoints. The account screen supports email/password registration, sign-in, password reset, and explicit cloud upload/restore through `saveStudyData`, `loadStudyData`, and `deleteStudyData`. These require Firebase setup and deployed Functions; the UI reports setup/service errors rather than pretending cloud operations succeeded.
 
 ## Important current limitation
 
 Cloud client calls are wired into Ask Your PDF, Study Community, account registration, and explicit study-data sync, but remain unavailable until Firebase project registration, `google-services.json`, Email/Password and Anonymous Authentication, App Check attestation, and deployed Functions are configured. Do not assume merging code alone makes cloud AI or groups operational. The default Firestore rules deny all client access; callable Functions use the Admin SDK and enforce authentication/App Check. Cloud sync is limited to allowlisted app preferences and a strict 180 KB payload; extracted lecture-library text and original source files remain on-device. Local JSON backup includes extracted lecture text but not original PDFs/images.
 
-## Next backend milestones
+## Remaining release milestones
 
-- Integrate Firebase Auth and App Check in the Android application after the project config is supplied.
-- Connect Ask Your PDF, summary, and question generation to `studyAssistant`, retaining the offline fallback.
-- Add Firestore membership-based rules and transactions for study groups, invites, progress sharing, and leaderboards.
-- Add deletion/export controls and a clear privacy notice before enabling cloud storage.
+- Supply the publisher-owned Firebase project file, enable the documented providers, set the OpenAI secret/model, and deploy Cloud Functions.
+- Verify App Check and end-to-end account, AI, group, post, leaderboard, and cloud restore/delete flows on real Android devices.
+- Review final privacy disclosures and data-retention expectations before public release.
