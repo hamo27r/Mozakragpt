@@ -24,8 +24,8 @@ export function validateStudyAssistantInput(raw: unknown): StudyAssistantInput {
   if (language !== "ar" && language !== "en") {
     throw new Error("Choose Arabic or English.");
   }
-  if (typeof sourceText !== "string" || sourceText.trim().length < 40 || sourceText.length > 30_000) {
-    throw new Error("Source text must contain 40 to 30,000 characters.");
+  if (typeof sourceText !== "string" || sourceText.trim().length < 40 || sourceText.length > 50_000) {
+    throw new Error("Source text must contain 40 to 50,000 characters.");
   }
   if (question !== undefined && (typeof question !== "string" || question.length > 4_000)) {
     throw new Error("Question must be no longer than 4,000 characters.");
