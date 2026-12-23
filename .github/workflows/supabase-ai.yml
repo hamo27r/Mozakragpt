@@ -12,6 +12,9 @@ on:
       - ".github/workflows/supabase-ai.yml"
 permissions:
   contents: read
+concurrency:
+  group: mozakragpt-supabase-checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   edge-function:
     runs-on: ubuntu-latest
