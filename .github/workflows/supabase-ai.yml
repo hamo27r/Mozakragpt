@@ -1,12 +1,12 @@
 name: Supabase AI backend checks
 on:
   pull_request:
-    branches: [ "feature/liquid-glass-foundation", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner" ]
+    branches: [ "feature/liquid-glass-foundation", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth" ]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
   push:
-    branches: [ "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner" ]
+    branches: [ "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/ambassador-referrals" ]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
@@ -21,4 +21,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type check
-        run: deno check supabase/functions/study-assistant/index.ts supabase/functions/study-groups/index.ts supabase/functions/study-sync/index.ts supabase/functions/user-profile/index.ts
+        run: deno check supabase/functions/study-assistant/index.ts supabase/functions/study-groups/index.ts supabase/functions/study-sync/index.ts supabase/functions/user-profile/index.ts supabase/functions/ambassador/index.ts
