@@ -150,4 +150,26 @@ class GlassMaterialTest {
         // Brighter than the bar it rides on.
         assertTrue(lens.rimAlpha > GlassMaterial.spec(GlassRole.Dock).rimAlpha)
     }
+
+    @Test
+    fun exhaleIntensityChangesTintWithoutExceedingAlphaCap() {
+        val clear = GlassMaterial.surfaceTint(midCover, 0.5f, ExhaleGlassTokens.intensity(0f))
+        val default = GlassMaterial.surfaceTint(midCover, 0.5f, GlassIntensity.Default)
+        val tinted = GlassMaterial.surfaceTint(midCover, 0.5f, ExhaleGlassTokens.intensity(1f))
+        assertTrue(clear.alpha < default.alpha)
+        assertTrue(default.alpha < tinted.alpha)
+        assertTrue(tinted.alpha <= GlassMaterial.MaxTintAlpha + q)
+        assertTrue(listOf(clear, default, tinted).all { it.alpha.isFinite() })
+    }
+
+    @Test
+    fun clearIntensityKeepsNearBlackGlassLightAndFullIntensityAddsControlledDepth() {
+        val clear = GlassMaterial.surfaceTint(Color.Unspecified, nearBlackPage.luminance(), ExhaleGlassTokens.intensity(0f))
+        val default = GlassMaterial.surfaceTint(Color.Unspecified, nearBlackPage.luminance(), GlassIntensity.Default)
+        val tinted = GlassMaterial.surfaceTint(Color.Unspecified, nearBlackPage.luminance(), ExhaleGlassTokens.intensity(1f))
+        assertTrue(clear.copy(alpha = 1f).luminance() > 0.7f)
+        assertTrue(default.alpha > clear.alpha)
+        assertTrue(tinted.alpha <= GlassMaterial.MaxTintAlpha + q)
+        assertTrue(tinted.copy(alpha = 1f).luminance() < default.copy(alpha = 1f).luminance())
+    }
 }
