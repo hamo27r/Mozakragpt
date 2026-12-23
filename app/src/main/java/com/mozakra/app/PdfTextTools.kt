@@ -104,7 +104,7 @@ internal fun splitTextForSpeech(text: String, maxChars: Int = 3_000): List<Strin
     }
 
     normalized.split(Regex("\\n+")).forEach { paragraph ->
-        paragraph.split(Regex("(?<=[.!?؟؛])\\\\s+")).forEach { sentence ->
+        paragraph.split(Regex("(?<=[.!?؟؛])\\s+")).forEach { sentence ->
             val part = sentence.trim()
             if (part.isEmpty()) return@forEach
             if (part.length > maxChars) {
