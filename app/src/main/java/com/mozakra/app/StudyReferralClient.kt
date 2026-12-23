@@ -24,8 +24,8 @@ internal object StudyReferralClient {
 
     suspend fun redeem(context: Context, code: String) {
         val clean = code.trim().uppercase()
-        require(clean.matches(Regex("^[A-F0-9]{12}$"))) {
-            "Invite code must contain 12 letters or numbers (A–F, 0–9)."
+        require(clean.matches(Regex("^[A-F0-9]{20}$"))) {
+            "Invite code must contain 20 letters or numbers (A–F, 0–9)."
         }
         call(context, JSONObject().put("action", "redeem").put("code", clean))
     }
