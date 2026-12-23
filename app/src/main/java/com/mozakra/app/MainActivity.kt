@@ -3564,12 +3564,176 @@ private fun StudyReminderSettings(arabic: Boolean) {
 }
 
 @Composable
+private fun CloudSyncSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<LocalBackupSnapshot?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudSync, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("النسخ السحابي", "Cloud backup", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label(
+                    "ارفع نسخة مشفرة الجلسة على خادمك الخاص أو استعد آخر نسخة سحابية.",
+                    "Store a private backup on your Supabase project or restore its latest copy.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        status = null
+                        runCatching { StudyCloudSyncClient.push(context) }
+                            .onSuccess {
+                                status = label(
+                                    "تم رفع النسخة السحابية بنجاح.",
+                                    "Cloud backup uploaded successfully.",
+                                    arabic
+                                )
+                            }
+                            .onFailure {
+                                status = it.localizedMessage ?: label("تعذر رفع النسخة.", "Could not upload backup.", arabic)
+                            }
+                        busy = false
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.CloudUpload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("رفع نسخة", "Upload", arabic))
+            }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        status = null
+                        runCatching { StudyCloudSyncClient.pull(context) }
+                            .onSuccess { snapshot ->
+                                if (snapshot == null) {
+                                    status = label("لا توجد نسخة سحابية محفوظة حتى الآن.", "No cloud backup was found.", arabic)
+                                } else {
+                                    pendingRestore = snapshot
+                                }
+                            }
+                            .onFailure {
+                                status = it.localizedMessage ?: label("تعذر تحميل النسخة.", "Could not download backup.", arabic)
+                            }
+                        busy = false
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.CloudDownload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("استعادة", "Restore", arabic))
+            }
+        }
+        OutlinedButton(
+            enabled = !busy,
+            onClick = { confirmDelete = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.CloudOff, null)
+            Spacer(Modifier.width(6.dp))
+            Text(label("حذف النسخة السحابية", "Delete cloud backup", arabic))
+        }
+        if (busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        status?.let {
+            Text(it, color = if (it.contains("تعذر") || it.contains("Could not") || it.contains("لم توجد")) Color(0xFFFFC6A8) else Mint,
+                fontSize = 12.sp)
+        }
+        Text(label(
+            "النسخة السحابية خاصة بجلسة الضيف الحالية. ربط بريد إلكتروني واستعادة الحساب على جهاز آخر لم يُضافا بعد. الحد الحالي 5 ميجابايت.",
+            "This backup belongs to the current guest session. Email account linking and restoring on another device are not available yet. Current limit: 5 MB.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
+    }
+
+    pendingRestore?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text(label("تأكيد الاستعادة", "Confirm restore", arabic)) },
+            text = {
+                Text(label(
+                    "سيتم استبدال البيانات المحلية المشمولة بـ ${backup.entryCount} عنصرًا و${backup.lectureLibrary?.size ?: 0} محاضرة بالنسخة السحابية. هل تريد المتابعة؟",
+                    "This will replace included local data with ${backup.entryCount} entries and ${backup.lectureLibrary?.size ?: 0} saved lectures from the cloud. Continue?",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { StudyCloudSyncClient.restore(context, backup) }
+                        .onSuccess {
+                            status = label("تمت استعادة النسخة السحابية.", "Cloud backup restored.", arabic)
+                            pendingRestore = null
+                            (context as? ComponentActivity)?.recreate()
+                        }
+                        .onFailure {
+                            status = it.localizedMessage ?: label("فشلت الاستعادة.", "Restore failed.", arabic)
+                            pendingRestore = null
+                        }
+                }) { Text(label("استعادة البيانات", "Restore data", arabic)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) {
+                    Text(label("إلغاء", "Cancel", arabic))
+                }
+            }
+        )
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(label("حذف النسخة السحابية؟", "Delete cloud backup?", arabic)) },
+            text = {
+                Text(label(
+                    "سيتم حذف النسخة المخزنة على الخادم فقط. لن تتأثر البيانات الموجودة على هذا الجهاز.",
+                    "Only the server copy will be deleted. Data on this device will remain unchanged.",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        busy = true
+                        runCatching { StudyCloudSyncClient.delete(context) }
+                            .onSuccess { status = label("تم حذف النسخة السحابية.", "Cloud backup deleted.", arabic) }
+                            .onFailure { status = it.localizedMessage ?: label("تعذر حذف النسخة.", "Could not delete backup.", arabic) }
+                        busy = false
+                    }
+                }) { Text(label("حذف", "Delete", arabic), color = Color(0xFFFFB4AB)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(label("إلغاء", "Cancel", arabic)) }
+            }
+        )
+    }
+}
+
+@Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
                            setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
+        CloudSyncSettings(arabic)
         LocalBackupSettings(arabic)
         StudyReminderSettings(arabic)
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
@@ -3621,7 +3785,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
                 label("يمكنك ضبط قوة الزجاج من شريط التحكم أعلاه. خيارات المظهر الإضافية لم تُضف بعد.", "Glass intensity is adjustable above. Additional appearance options have not been added yet.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
-                label("الملاحظات والخطط والبطاقات محفوظة محليًا على هذا الجهاز. تسجيل الدخول والمزامنة السحابية غير مفعّلين.", "Notes, plans and flashcards are stored locally on this device. Sign-in and cloud sync are not enabled.", arabic)),
+                label("النسخ السحابي اختياري ويُحفظ لكل جلسة مستخدم على حدة. يمكنك حذف النسخة السحابية من الإعدادات أو تصدير بياناتك محليًا.", "Cloud backup is optional and isolated per user session. You can delete the cloud copy in Settings or export your data locally.", arabic)),
             Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
                 label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
         ).forEach { (icon, title, description) ->
