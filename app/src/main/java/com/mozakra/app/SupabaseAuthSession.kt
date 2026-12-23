@@ -1,0 +1,154 @@
+package com.mozakra.app
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal data class SupabaseSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtEpochSeconds: Long
+)
+
+/** Minimal Supabase Auth REST client. Only the public publishable key ships in the APK. */
+internal object SupabaseAuthSession {
+    suspend fun accessToken(context: Context): String = withContext(Dispatchers.IO) {
+        val store = SecureSupabaseSessionStore(context.applicationContext)
+        val saved = store.read()
+        if (saved != null && saved.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L + 60L) {
+            return@withContext saved.accessToken
+        }
+        if (saved != null && saved.refreshToken.isNotBlank()) {
+            val refreshed = runCatching { refresh(saved.refreshToken) }.getOrNull()
+            if (refreshed != null) {
+                store.write(refreshed)
+                return@withContext refreshed.accessToken
+            }
+        }
+        val created = signInAnonymously()
+        store.write(created)
+        created.accessToken
+    }
+
+    private fun signInAnonymously(): SupabaseSession = request(
+        "/auth/v1/signup",
+        JSONObject().put("data", JSONObject())
+    ).toSession()
+
+    private fun refresh(refreshToken: String): SupabaseSession = request(
+        "/auth/v1/token?grant_type=refresh_token",
+        JSONObject().put("refresh_token", refreshToken)
+    ).toSession()
+
+    private fun request(path: String, body: JSONObject): JSONObject {
+        val connection = (URL(BuildConfig.SUPABASE_URL.trimEnd('/') + path)
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            doOutput = true
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val serverMessage = runCatching {
+                    val error = JSONObject(responseText)
+                    error.optString("msg").ifBlank { error.optString("message") }
+                }.getOrDefault("")
+                val friendly = when {
+                    serverMessage.contains("anonymous", ignoreCase = true) ->
+                        "تسجيل الدخول السريع غير مفعّل في Supabase. يلزم تفعيل Anonymous Sign-Ins من إعدادات Authentication."
+                    status == 429 -> "طلبات تسجيل الدخول كثيرة حاليًا. حاول مرة أخرى بعد قليل."
+                    else -> "تعذر إنشاء جلسة آمنة مع Supabase (HTTP $status)."
+                }
+                throw IllegalStateException(friendly)
+            }
+            return JSONObject(responseText)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun JSONObject.toSession(): SupabaseSession {
+        val access = optString("access_token")
+        val refresh = optString("refresh_token")
+        require(access.isNotBlank() && refresh.isNotBlank()) {
+            "لم يُرجع Supabase بيانات جلسة مكتملة. راجع إعدادات Authentication."
+        }
+        val expiry = optLong("expires_at", 0L).takeIf { it > 0L }
+            ?: (System.currentTimeMillis() / 1000L + optLong("expires_in", 3600L))
+        return SupabaseSession(access, refresh, expiry)
+    }
+}
+
+private class SecureSupabaseSessionStore(context: Context) {
+    private val preferences = context.getSharedPreferences("supabase_secure_session", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun read(): SupabaseSession? = runCatching {
+        val encoded = preferences.getString("encrypted_session", null) ?: return null
+        val packed = Base64.decode(encoded, Base64.NO_WRAP)
+        require(packed.size > 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            getOrCreateKey(),
+            GCMParameterSpec(128, packed.copyOfRange(0, 12))
+        )
+        val json = JSONObject(String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8))
+        SupabaseSession(json.getString("access"), json.getString("refresh"), json.getLong("expiresAt"))
+    }.getOrElse {
+        preferences.edit().remove("encrypted_session").apply()
+        null
+    }
+
+    @Synchronized
+    fun write(session: SupabaseSession) {
+        val json = JSONObject()
+            .put("access", session.accessToken)
+            .put("refresh", session.refreshToken)
+            .put("expiresAt", session.expiresAtEpochSeconds)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val packed = cipher.iv + cipher.doFinal(json.toString().toByteArray(Charsets.UTF_8))
+        preferences.edit()
+            .putString("encrypted_session", Base64.encodeToString(packed, Base64.NO_WRAP))
+            .apply()
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val alias = "com.mozakra.app.supabase.session"
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+}
