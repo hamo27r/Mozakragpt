@@ -34,6 +34,9 @@ function rpcError(error: { message?: string }) {
   if (message.includes("INVALID_INVITE_CODE")) return json(400, { error: "Enter the valid 12-character invite code." });
   if (message.includes("INVALID_GROUP_ID")) return json(400, { error: "Invalid study group." });
   if (message.includes("INVALID_GROUP_INPUT")) return json(400, { error: "Check the group name and description." });
+  if (message.includes("NOT_GROUP_MEMBER")) return json(403, { error: "You must be an active group member to do that." });
+  if (message.includes("INVALID_GROUP_POST")) return json(400, { error: "Check the post text and type." });
+  if (message.includes("INVALID_GROUP_ACTIVITY")) return json(400, { error: "Unsupported study activity." });
   console.error("Study-group RPC failed:", message);
   return json(503, { error: "Study groups are temporarily unavailable. Try again later." });
 }
@@ -126,6 +129,59 @@ Deno.serve(async (req: Request) => {
       });
       if (error) return rpcError(error);
       return json(200, data ?? (action === "leave" ? { left: false } : { closed: true }));
+    }
+    case "posts_list": {
+      const groupId = typeof body?.groupId === "string" ? body.groupId.trim() : "";
+      if (!UUID_PATTERN.test(groupId)) return json(400, { error: "Invalid study group." });
+      const { data, error } = await admin.rpc("list_group_posts_secure", {
+        p_user_id: userId,
+        p_group_id: groupId,
+        p_limit: 30,
+      });
+      if (error) return rpcError(error);
+      return json(200, data ?? { posts: [] });
+    }
+    case "posts_create": {
+      const groupId = typeof body?.groupId === "string" ? body.groupId.trim() : "";
+      const postBody = typeof body?.body === "string"
+        ? body.body.replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, "").trim()
+        : "";
+      const postType = body?.postType === "announcement" ? "announcement" : "note";
+      if (!UUID_PATTERN.test(groupId)) return json(400, { error: "Invalid study group." });
+      if (postBody.length < 1 || postBody.length > 4000) return json(400, { error: "Post must contain 1–4000 characters." });
+      const { data, error } = await admin.rpc("create_group_post_secure", {
+        p_user_id: userId,
+        p_group_id: groupId,
+        p_body: postBody,
+        p_post_type: postType,
+      });
+      if (error) return rpcError(error);
+      return json(200, data ?? { created: true });
+    }
+    case "activity_record": {
+      const groupId = typeof body?.groupId === "string" ? body.groupId.trim() : "";
+      const activityType = typeof body?.activityType === "string" ? body.activityType : "";
+      if (!UUID_PATTERN.test(groupId)) return json(400, { error: "Invalid study group." });
+      if (!["quiz", "flashcard", "focus", "note", "planner", "lecture"].includes(activityType)) {
+        return json(400, { error: "Unsupported study activity." });
+      }
+      const { data, error } = await admin.rpc("record_group_activity_secure", {
+        p_user_id: userId,
+        p_group_id: groupId,
+        p_activity_type: activityType,
+      });
+      if (error) return rpcError(error);
+      return json(200, data ?? { awarded: false });
+    }
+    case "leaderboard": {
+      const groupId = typeof body?.groupId === "string" ? body.groupId.trim() : "";
+      if (!UUID_PATTERN.test(groupId)) return json(400, { error: "Invalid study group." });
+      const { data, error } = await admin.rpc("list_group_leaderboard_secure", {
+        p_user_id: userId,
+        p_group_id: groupId,
+      });
+      if (error) return rpcError(error);
+      return json(200, data ?? { leaderboard: [] });
     }
     default:
       return json(400, { error: "Unsupported study-group action." });
