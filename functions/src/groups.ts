@@ -1,9 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 
-initializeApp();
 const db = getFirestore();
 const MAX_GROUP_MEMBERS = 50;
 const MAX_GROUPS_PER_USER = 20;
@@ -92,8 +90,7 @@ export const joinStudyGroup = onCall(
 
     const matches = await db.collection("study_groups")
       .where("inviteCodeHash", "==", inviteHash(code))
-      .where("status", "==", "active")
-      .limit(1)
+            .limit(1)
       .get();
     if (matches.empty) throw new HttpsError("not-found", "Study group not found. Check the invite code.");
 
@@ -182,5 +179,36 @@ export const leaveStudyGroup = onCall(
       return true;
     });
     return { left };
+  }
+);
+
+export const closeStudyGroup = onCall(
+  { region: "us-central1", enforceAppCheck: true, maxInstances: 5 },
+  async (request) => {
+    const uid = requireUid(request);
+    const groupId = typeof request.data?.groupId === "string" ? request.data.groupId : "";
+    if (!/^[A-Za-z0-9]{20}$/.test(groupId)) {
+      throw new HttpsError("invalid-argument", "Invalid study group.");
+    }
+    const groupRef = db.collection("study_groups").doc(groupId);
+    const membersRef = groupRef.collection("members");
+    await db.runTransaction(async (transaction) => {
+      const groupSnapshot = await transaction.get(groupRef);
+      if (!groupSnapshot.exists) throw new HttpsError("not-found", "Study group not found.");
+      if (groupSnapshot.get("ownerUid") !== uid) {
+        throw new HttpsError("permission-denied", "Only the group owner can close this group.");
+      }
+      const members = await transaction.get(membersRef);
+      if (members.size > MAX_GROUP_MEMBERS) {
+        throw new HttpsError("failed-precondition", "Group membership is inconsistent.");
+      }
+      for (const member of members.docs) {
+        transaction.delete(member.ref);
+        transaction.delete(db.collection("user_study_groups").doc(member.id)
+          .collection("groups").doc(groupId));
+      }
+      transaction.delete(groupRef);
+    });
+    return { closed: true };
   }
 );
