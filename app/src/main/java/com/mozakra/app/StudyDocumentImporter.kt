@@ -70,24 +70,27 @@ internal object StudyDocumentImporter {
                 if (!entry.isDirectory) {
                     val name = entry.name
                     val relevant = if (isPowerPoint) {
-                        Regex("ppt/slides/slide\\d+\\.xml").matches(name)
+                        Regex("ppt/slides/slide\\\\d+\\\\.xml").matches(name)
                     } else name == "word/document.xml"
-                    if (relevant) {
-                        val output = ByteArrayOutputStream()
-                        val buffer = ByteArray(4 * 1024)
-                        var entryBytes = 0
-                        while (true) {
-                            val read = zip.read(buffer)
-                            if (read < 0) break
-                            entryBytes += read
-                            totalUncompressed += read
-                            require(entryBytes <= MAX_ENTRY_BYTES && totalUncompressed <= MAX_ARCHIVE_BYTES) {
+                    val output = if (relevant) ByteArrayOutputStream() else null
+                    val buffer = ByteArray(4 * 1024)
+                    var entryBytes = 0
+                    while (true) {
+                        val read = zip.read(buffer)
+                        if (read < 0) break
+                        entryBytes += read
+                        totalUncompressed += read
+                        require(totalUncompressed <= MAX_ARCHIVE_BYTES) {
+                            "Expanded document archive is too large."
+                        }
+                        if (relevant) {
+                            require(entryBytes <= MAX_ENTRY_BYTES) {
                                 "Expanded document content is too large."
                             }
-                            output.write(buffer, 0, read)
+                            output?.write(buffer, 0, read)
                         }
-                        entries[name] = output.toByteArray()
                     }
+                    if (relevant && output != null) entries[name] = output.toByteArray()
                 }
                 zip.closeEntry()
             }
@@ -107,8 +110,8 @@ internal object StudyDocumentImporter {
             setFeature("http://xml.org/sax/features/external-general-entities", false)
             setFeature("http://xml.org/sax/features/external-parameter-entities", false)
             setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+            runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") }
+            runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "") }
             isXIncludeAware = false
             isExpandEntityReferences = false
         }
