@@ -3,7 +3,7 @@ on:
   push:
     branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth", "feat/ambassador-referrals", "feat/group-post-reporting" ]
   pull_request:
-    branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth", "feat/ambassador-referrals" ]
+    branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth", "feat/ambassador-referrals", "feat/group-post-reporting" ]
   workflow_dispatch:
 permissions:
   contents: read
