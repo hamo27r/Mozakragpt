@@ -82,3 +82,42 @@ internal fun searchPdfPassages(text: String, question: String): String {
         ranked.joinToString("\n\n") { "صفحة ${it.page}: ${it.text.take(700)}" }
     }
 }
+
+
+/**
+ * Splits long study text into TTS-safe chunks without dropping words.
+ * Paragraph and sentence boundaries are preferred; a hard split is used only
+ * when a single token exceeds the requested engine limit.
+ */
+internal fun splitTextForSpeech(text: String, maxChars: Int = 3_000): List<String> {
+    require(maxChars > 0) { "Maximum speech chunk length must be positive." }
+    val normalized = text.trim()
+    if (normalized.isEmpty()) return emptyList()
+    val chunks = mutableListOf<String>()
+    var current = StringBuilder()
+
+    fun flush() {
+        if (current.isNotEmpty()) {
+            chunks += current.toString().trim()
+            current = StringBuilder()
+        }
+    }
+
+    normalized.split(Regex("(?<=[.!?؟؛])\\\\s+|\\\\n+")).forEach { sentence ->
+        val part = sentence.trim()
+        if (part.isEmpty()) return@forEach
+        if (part.length > maxChars) {
+            flush()
+            part.chunked(maxChars).forEach { chunks += it }
+        } else if (current.isEmpty()) {
+            current.append(part)
+        } else if (current.length + 1 + part.length <= maxChars) {
+            current.append(' ').append(part)
+        } else {
+            flush()
+            current.append(part)
+        }
+    }
+    flush()
+    return chunks
+}
