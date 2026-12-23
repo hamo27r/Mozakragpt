@@ -470,10 +470,16 @@ private fun MozakraApp() {
             }.getOrNull()?.takeIf { it.isNotBlank() } ?: "study-notes.txt"
             selectedPdf = lectureTitle
             Thread {
-                val result = runCatching { extractPlainText(context.applicationContext, uri) }
+                val result = runCatching {
+                    val mimeType = context.contentResolver.getType(uri)
+                    val extracted = StudyDocumentImporter.read(
+                        context.applicationContext, uri, lectureTitle, mimeType
+                    )
+                    PdfReadResult(preparePlainTextSource(extracted), ocrUnavailable = false)
+                }
                 val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
                     runCatching {
-                        LocalLectureLibrary.save(context.applicationContext, lectureTitle, readResult.text, "text/plain")
+                        LocalLectureLibrary.save(context.applicationContext, lectureTitle, readResult.text, context.contentResolver.getType(uri) ?: "text/plain")
                     }.exceptionOrNull()?.message
                 }
                 Handler(Looper.getMainLooper()).post {
@@ -804,7 +810,7 @@ private fun MozakraApp() {
                                 pdfSummary,
                                 { pdfSummary = buildLocalPdfSummary(pdfText) },
                                 { imagePicker.launch(arrayOf("image/*")) },
-                                { textPicker.launch(arrayOf("text/plain", "text/markdown", "text/*")) }
+                                { textPicker.launch(arrayOf("text/plain", "text/markdown", "text/*", "text/html", "text/rtf", "application/rtf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv")) }
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
