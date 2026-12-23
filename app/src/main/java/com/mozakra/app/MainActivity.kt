@@ -4021,25 +4021,88 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
 
 @Composable
 private fun ProfileScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var displayName by remember { mutableStateOf("") }
+    var isAnonymous by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching { StudyProfileClient.get(context) }
+            .onSuccess {
+                displayName = it.displayName
+                isAnonymous = it.isAnonymous
+            }
+            .onFailure {
+                message = it.localizedMessage ?: "Could not load your profile."
+            }
+        loading = false
+    }
+
     ScreenColumn {
         Box(Modifier.size(78.dp).clip(CircleShape)
             .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.4f)))),
             contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Person, null, tint = White, modifier = Modifier.size(38.dp))
         }
-        Text(label("حسابك في Mozakra", "Your Mozakra account", arabic),
+        Text(label("حسابك في Mozakra", "Your Mozakra profile", arabic),
             color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("تسجيل الدخول والحسابات", "Sign-in and accounts", arabic),
+            Text(label("الملف الشخصي", "Profile details", arabic),
                 color = White, fontWeight = FontWeight.Bold)
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                OutlinedTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it.take(60); message = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(label("الاسم الظاهر", "Display name", arabic)) }
+                )
+                Button(
+                    onClick = {
+                        if (!saving) {
+                            saving = true
+                            message = null
+                            scope.launch {
+                                runCatching { StudyProfileClient.update(context, displayName) }
+                                    .onSuccess {
+                                        displayName = it.displayName
+                                        isAnonymous = it.isAnonymous
+                                        message = label("تم حفظ اسمك في حسابك.", "Your profile name was saved.", arabic)
+                                    }
+                                    .onFailure {
+                                        message = it.localizedMessage ?: label("تعذر حفظ الملف الشخصي.", "Could not save profile.", arabic)
+                                    }
+                                saving = false
+                            }
+                        }
+                    },
+                    enabled = displayName.isNotBlank() && !saving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Save, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("حفظ الملف الشخصي", "Save profile", arabic))
+                }
+            }
+            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            message?.let { Text(it, color = if (it.contains("تعذر") || it.contains("Could not")) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp) }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("حالة الحساب", "Account status", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(
+                if (isAnonymous) label("أنت تستخدم جلسة ضيف آمنة.", "You are using a secure guest session.", arabic)
+                else label("ملفك الشخصي محفوظ.", "Your profile is saved.", arabic),
+                color = Aqua, fontSize = 13.sp
+            )
             Text(label(
-                "يتم إنشاء جلسة ضيف تلقائيًا عند الحاجة، وتُحفظ رموز الجلسة مشفرة باستخدام Android Keystore.",
-                "A guest session is created automatically when needed. Session tokens are encrypted with Android Keystore.",
-                arabic
-            ), color = Muted, fontSize = 13.sp)
-            Text(label(
-                "ربط البريد الإلكتروني وكلمة المرور وتسجيل الدخول الدائم واستعادة الحساب على جهاز آخر لم تُضف بعد.",
-                "Email/password linking, permanent sign-in and account recovery on another device are not available yet.",
+                "اسمك الظاهر يُحفظ في ملفك على Supabase. ربط البريد الإلكتروني وكلمة المرور وتسجيل الدخول من جهاز آخر لم يُضافا بعد.",
+                "Your display name is saved to your Supabase profile. Email/password linking and sign-in from another device are not available yet.",
                 arabic
             ), color = Muted, fontSize = 12.sp)
         }
