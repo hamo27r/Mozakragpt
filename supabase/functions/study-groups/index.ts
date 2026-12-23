@@ -39,6 +39,7 @@ function rpcError(error: { message?: string }) {
   if (message.includes("INVALID_POST_REPORT")) return json(400, { error: "Choose a valid report reason and keep details under 500 characters." });
   if (message.includes("GROUP_POST_NOT_FOUND")) return json(404, { error: "This post no longer exists." });
   if (message.includes("POST_ALREADY_REPORTED")) return json(409, { error: "You have already reported this post." });
+  if (message.includes("CANNOT_REPORT_OWN_POST")) return json(400, { error: "You cannot report your own post." });
   if (message.includes("INVALID_GROUP_ACTIVITY")) return json(400, { error: "Unsupported study activity." });
   console.error("Study-group RPC failed:", message);
   return json(503, { error: "Study groups are temporarily unavailable. Try again later." });
