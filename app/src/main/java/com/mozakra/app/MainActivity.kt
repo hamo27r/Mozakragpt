@@ -3849,7 +3849,7 @@ private fun ProfileScreen(arabic: Boolean) {
     var ambassadorReferrals by remember { mutableIntStateOf(0) }
     var referralError by remember { mutableStateOf<String?>(null) }
     var account by remember { mutableStateOf(runCatching { AccountClient.status(context) }.getOrNull()) }
-    var firebaseConfigured by remember { mutableStateOf(runCatching { AccountClient.status(context); true }.getOrDefault(false)) }
+    var firebaseConfigured by remember { mutableStateOf(AccountClient.isConfigured(context)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -3872,7 +3872,7 @@ private fun ProfileScreen(arabic: Boolean) {
                 }
                 .onFailure {
                     account = runCatching { AccountClient.status(context) }.getOrNull()
-                    firebaseConfigured = runCatching { AccountClient.status(context); true }.getOrDefault(false)
+                    firebaseConfigured = AccountClient.isConfigured(context)
                     error = it.localizedMessage ?: "Account operation failed."
                 }
             busy = false
