@@ -1,4 +1,4 @@
-export type StudyTask = "tutor" | "summary" | "questions";
+export type StudyTask = "tutor" | "summary" | "questions" | "exam_analysis";
 export type StudyLanguage = "ar" | "en";
 
 export interface StudyAssistantInput {
@@ -18,7 +18,7 @@ export function validateStudyAssistantInput(raw: unknown): StudyAssistantInput {
   const sourceText = data.sourceText;
   const question = data.question;
 
-  if (task !== "tutor" && task !== "summary" && task !== "questions") {
+  if (task !== "tutor" && task !== "summary" && task !== "questions" && task !== "exam_analysis") {
     throw new Error("Unsupported study task.");
   }
   if (language !== "ar" && language !== "en") {
