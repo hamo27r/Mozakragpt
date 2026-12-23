@@ -7,7 +7,8 @@ This repository contains a Firebase Cloud Functions (2nd gen) backend for source
 The `studyAssistant` callable supports:
 - `tutor`: answer a question using only supplied lecture text.
 - `summary`: create a structured study summary from supplied lecture text.
-- `questions`: generate five source-grounded MCQs.\n- `exam_analysis`: analyze past-exam topic patterns, question formats, difficulty, and distractors with source page references.
+- `questions`: generate five source-grounded MCQs.
+- `exam_analysis`: analyze past-exam topic patterns, question formats, difficulty, and distractors with source page references.
 
 Security controls:
 - Firebase Authentication is required.
