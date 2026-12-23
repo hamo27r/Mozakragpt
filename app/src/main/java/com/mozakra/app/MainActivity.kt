@@ -1839,7 +1839,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text(label("اسأل محاضرتك", "Ask your lecture", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("ارفع محاضرتك واسأل عنها، أو أنشئ ملخصًا وأسئلة اختيار من متعدد مع الاستناد إلى النص وأرقام الصفحات.", "Upload a lecture to ask questions, create a structured summary, or generate multiple-choice questions grounded in its text and page markers.", arabic),
+            Text(label("ارفع محاضرتك أو امتحانًا سابقًا، واسأل عنه، أو أنشئ ملخصًا وأسئلة وحلل نمط الامتحان والصعوبة مع أرقام الصفحات.", "Upload a lecture or past exam to ask questions, create a structured summary, generate MCQs, and analyze exam style and difficulty with page references.", arabic),
                 color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = onPickPdf, modifier = Modifier.fillMaxWidth()) {
