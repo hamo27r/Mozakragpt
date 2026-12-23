@@ -1793,7 +1793,7 @@ private fun PlannerScreen(
                     val dailyMinutes = minutesPerDay.toIntOrNull()
                     if (sourceTasks.isEmpty()) {
                         planError = if (arabic) "أضف مهامك أولًا." else "Add your study tasks first."
-                    } else if (days !in 1..30 || dailyMinutes !in 15..600) {
+                    } else if (days == null || days !in 1..30 || dailyMinutes == null || dailyMinutes !in 15..600) {
                         planError = if (arabic) "حدد من 1 إلى 30 يومًا و15 إلى 600 دقيقة يوميًا." else "Choose 1–30 days and 15–600 minutes per day."
                     } else {
                         val source = buildString {
