@@ -4335,7 +4335,7 @@ private fun ProfileScreen(arabic: Boolean) {
                 color = White, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = referralInput,
-                onValueChange = { referralInput = it.filter { ch -> ch.isLetterOrDigit() }.take(12).uppercase(); referralMessage = null },
+                onValueChange = { referralInput = it.filter { ch -> ch in '0'..'9' || ch.uppercaseChar() in 'A'..'F' }.take(12).uppercase(); referralMessage = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(label("كود الدعوة (12 خانة)", "Invite code (12 characters)", arabic)) }
