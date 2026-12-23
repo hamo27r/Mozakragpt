@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 internal data class LocalBackupSnapshot(
     val createdAtMillis: Long,
-    val stores: Map<String, Map<String, Any>>
+    val stores: Map<String, Map<String, Any>>,
+    val lectureLibrary: List<LectureBackupEntry>? = null
 ) {
     val entryCount: Int get() = stores.values.sumOf { it.size }
 }
@@ -16,7 +17,7 @@ internal data class LocalBackupSnapshot(
  */
 internal object LocalBackupCodec {
     const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
-    private const val FORMAT_VERSION = 1
+    private const val FORMAT_VERSION = 2
     private const val MAX_STORES = 16
     private const val MAX_ENTRIES = 5_000
     private const val MAX_KEY_LENGTH = 256
@@ -38,6 +39,7 @@ internal object LocalBackupCodec {
 
     fun encode(
         stores: Map<String, Map<String, *> >,
+        lectureLibrary: List<LectureBackupEntry> = emptyList(),
         createdAtMillis: Long = System.currentTimeMillis()
     ): String {
         require(stores.keys.all { it in allowedStores }) { "Backup contains an unsupported data store." }
@@ -78,11 +80,29 @@ internal object LocalBackupCodec {
             }
             encodedStores.put(storeName, encodedValues)
         }
+        require(lectureLibrary.size <= 100) { "Backup contains too many saved lectures." }
+        var libraryBytes = 0L
+        val encodedLibrary = JSONArray().apply {
+            lectureLibrary.forEach { lecture ->
+                require(lecture.title.isNotBlank() && lecture.title.length <= 200) { "Invalid saved lecture title." }
+                require(lecture.mimeType.length <= 100 && lecture.createdAtMillis >= 0L) { "Invalid saved lecture metadata." }
+                val bytes = lecture.text.toByteArray(Charsets.UTF_8)
+                require(bytes.isNotEmpty() && bytes.size <= 2 * 1024 * 1024) { "A saved lecture is empty or too large." }
+                libraryBytes += bytes.size
+                require(libraryBytes <= 20L * 1024L * 1024L) { "Saved lectures exceed the 20 MB backup limit." }
+                put(JSONObject()
+                    .put("title", lecture.title)
+                    .put("mimeType", lecture.mimeType)
+                    .put("createdAtMillis", lecture.createdAtMillis)
+                    .put("text", lecture.text))
+            }
+        }
         val root = JSONObject()
             .put("format", "mozakra-local-backup")
             .put("formatVersion", FORMAT_VERSION)
             .put("createdAtMillis", createdAtMillis)
             .put("stores", encodedStores)
+            .put("lectureLibrary", encodedLibrary)
         val result = root.toString(2)
         require(result.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
             "Backup is larger than the 5 MB safety limit."
@@ -98,7 +118,8 @@ internal object LocalBackupCodec {
         require(root.optString("format") == "mozakra-local-backup") {
             "This is not a Mozakra backup file."
         }
-        require(root.optInt("formatVersion", -1) == FORMAT_VERSION) {
+        val version = root.optInt("formatVersion", -1)
+        require(version in 1..FORMAT_VERSION) {
             "This backup version is not supported."
         }
         val encodedStores = root.optJSONObject("stores")
@@ -154,9 +175,32 @@ internal object LocalBackupCodec {
             restored[storeName] = values
         }
         require(restored.isNotEmpty()) { "The backup contains no restorable data." }
+        val libraryEntries: List<LectureBackupEntry>? = if (version == 1) null else {
+            val array = root.optJSONArray("lectureLibrary")
+                ?: throw IllegalArgumentException("Saved lecture library is missing from this backup.")
+            require(array.length() <= 100) { "Backup contains too many saved lectures." }
+            var libraryBytes = 0L
+            (0 until array.length()).map { index ->
+                val item = array.optJSONObject(index)
+                    ?: throw IllegalArgumentException("Invalid saved lecture entry.")
+                val title = item.optString("title")
+                val mimeType = item.optString("mimeType")
+                val text = item.optString("text")
+                val createdAt = item.optLong("createdAtMillis", -1L)
+                require(title.isNotBlank() && title.length <= 200 && mimeType.length <= 100 && createdAt >= 0L) {
+                    "Invalid saved lecture metadata."
+                }
+                val bytes = text.toByteArray(Charsets.UTF_8)
+                require(bytes.isNotEmpty() && bytes.size <= 2 * 1024 * 1024) { "A saved lecture is empty or too large." }
+                libraryBytes += bytes.size
+                require(libraryBytes <= 20L * 1024L * 1024L) { "Saved lectures exceed the 20 MB backup limit." }
+                LectureBackupEntry(title, mimeType, createdAt, text)
+            }
+        }
         return LocalBackupSnapshot(
             createdAtMillis = root.optLong("createdAtMillis", 0L).coerceAtLeast(0L),
-            stores = restored
+            stores = restored,
+            lectureLibrary = libraryEntries
         )
     }
 }
