@@ -1,9 +1,9 @@
 name: Android Build
 on:
   push:
-    branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-ai-backend", "feat/supabase-study-groups" ]
+    branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync" ]
   pull_request:
-    branches: [ "main", "feature/liquid-glass-foundation" ]
+    branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-study-groups" ]
   workflow_dispatch:
 permissions:
   contents: read
