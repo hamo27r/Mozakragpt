@@ -103,7 +103,7 @@ internal object SupabaseAuthSession {
     suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {
         val store = SecureSupabaseSessionStore(context.applicationContext)
         val saved = store.read()
-        var revokeFailure: Throwable? = null
+        var revokeFailure: Exception? = null
         try {
             if (saved != null && saved.accessToken.isNotBlank()) {
                 val connection = (URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/auth/v1/logout")
@@ -124,7 +124,7 @@ internal object SupabaseAuthSession {
                     connection.disconnect()
                 }
             }
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             revokeFailure = error
         } finally {
             store.clear()
