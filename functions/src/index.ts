@@ -99,7 +99,7 @@ export const studyAssistant = onCall<StudyAssistantInput>(
           "</lecture_source>",
           input.question ? `STUDENT QUESTION: ${input.question}` : "TASK: Process the lecture source as requested."
         ].join("\n\n"),
-        max_output_tokens: input.task === "summary" ? 1800 : 1400,
+        max_output_tokens: input.task === "summary" ? 3200 : input.task === "questions" ? 2200 : 1800,
         store: false
       });
 
