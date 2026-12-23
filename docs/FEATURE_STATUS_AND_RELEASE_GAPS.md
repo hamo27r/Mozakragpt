@@ -25,7 +25,7 @@ These functions are **not live merely because the Android code is merged**. They
 ## Data boundaries
 
 - Cloud sync is a limited allowlisted preferences snapshot with a strict payload cap; it is not a complete device clone.
-- Extracted lecture text and original PDFs/images remain on device; local JSON backup can include extracted text, but not original source files.
+- Extracted lecture text and original PDFs/images remain on device; local JSON backup can include extracted text, but not original source files. The backup format has a 25 MB overall file cap and a 20 MB extracted-library text cap.
 - The AI request sends imported source text to the configured provider. User-facing privacy disclosures must state this clearly.
 - Group/community features are private and invite-only; do not advertise a public social network, direct messaging, or a public student directory unless those are implemented and tested.
 
