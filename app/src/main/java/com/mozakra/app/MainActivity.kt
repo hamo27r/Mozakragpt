@@ -2761,6 +2761,7 @@ private fun GroupsScreen(arabic: Boolean) {
     var postTitles by remember { mutableStateOf(emptyMap<String, String>()) }
     var postBodies by remember { mutableStateOf(emptyMap<String, String>()) }
     var postErrors by remember { mutableStateOf(emptyMap<String, String>()) }
+    var announcementGroups by remember { mutableStateOf(emptySet<String>()) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var inviteToShare by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -2956,6 +2957,23 @@ private fun GroupsScreen(arabic: Boolean) {
                         Spacer(Modifier.width(5.dp))
                         Text(label("عرض المشاركات", "Load posts", arabic))
                     }
+                    if (group.owner) {
+                        OutlinedButton(
+                            onClick = {
+                                announcementGroups = if (group.groupId in announcementGroups)
+                                    announcementGroups - group.groupId else announcementGroups + group.groupId
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Campaign, null)
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                if (group.groupId in announcementGroups)
+                                    label("نشر كإعلان", "Post announcement", arabic)
+                                else label("نشر كملاحظة", "Post as note", arabic)
+                            )
+                        }
+                    }
                     Button(
                         onClick = {
                             if (!busy) {
@@ -2966,7 +2984,8 @@ private fun GroupsScreen(arabic: Boolean) {
                                         StudyGroupClient.createPost(
                                             context, group.groupId,
                                             postTitles[group.groupId].orEmpty(),
-                                            postBodies[group.groupId].orEmpty()
+                                            postBodies[group.groupId].orEmpty(),
+                                            if (group.owner && group.groupId in announcementGroups) "announcement" else "note"
                                         )
                                     }.onSuccess {
                                         postTitles = postTitles - group.groupId
