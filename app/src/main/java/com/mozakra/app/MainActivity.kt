@@ -4019,8 +4019,8 @@ private fun CloudSyncSettings(arabic: Boolean) {
                 fontSize = 12.sp)
         }
         Text(label(
-            "النسخة السحابية خاصة بجلسة الضيف الحالية. ربط بريد إلكتروني واستعادة الحساب على جهاز آخر لم يُضافا بعد. الحد الحالي 5 ميجابايت.",
-            "This backup belongs to the current guest session. Email account linking and restoring on another device are not available yet. Current limit: 5 MB.",
+            "حساب الضيف يظل مرتبطًا بهذا الجهاز حتى تربطه ببريد وكلمة مرور من صفحة حسابي. بعد الربط، سجّل الدخول بنفس الحساب على جهاز آخر للوصول إلى نسخته السحابية. الحد الحالي 5 ميجابايت.",
+            "A guest account stays tied to this device until you link it to an email and password in My Account. After linking, sign in with the same account on another device to access its cloud backup. Current limit: 5 MB.",
             arabic
         ), color = Muted, fontSize = 11.sp)
     }
