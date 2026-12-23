@@ -2801,6 +2801,10 @@ private fun GroupsScreen(arabic: Boolean) {
     var groupError by remember { mutableStateOf<String?>(null) }
     var inviteToShare by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var expandedGroupId by remember { mutableStateOf<String?>(null) }
+    var groupPosts by remember { mutableStateOf(emptyList<StudyGroupPost>()) }
+    var groupLeaderboard by remember { mutableStateOf(emptyList<StudyGroupLeaderboardEntry>()) }
+    var groupPostDraft by remember { mutableStateOf("") }
 
     fun refreshGroups() {
         if (busy) return
@@ -2907,10 +2911,140 @@ private fun GroupsScreen(arabic: Boolean) {
             }
         }
         myGroups.forEach { group ->
+            val expanded = expandedGroupId == group.groupId
             GlassPanel(Modifier.fillMaxWidth()) {
                 Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
                 Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        if (expanded) expandedGroupId = null else {
+                            expandedGroupId = group.groupId
+                            groupPostDraft = ""
+                            busy = true
+                            groupError = null
+                            scope.launch {
+                                val postsResult = runCatching { StudyGroupClient.posts(context, group.groupId) }
+                                val boardResult = runCatching { StudyGroupClient.leaderboard(context, group.groupId) }
+                                postsResult.onSuccess { groupPosts = it }
+                                    .onFailure { groupError = it.localizedMessage ?: "Could not load group posts." }
+                                boardResult.onSuccess { groupLeaderboard = it }
+                                    .onFailure { if (groupError == null) groupError = it.localizedMessage ?: "Could not load leaderboard." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Forum, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (expanded) label("إخفاء المجتمع", "Hide community", arabic)
+                        else label("فتح المجموعة", "Open group", arabic))
+                }
+                if (expanded) {
+                    Divider(color = Color.White.copy(.12f))
+                    Text(label("منشورات المجموعة", "Group posts", arabic), color = White, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = groupPostDraft,
+                        onValueChange = { groupPostDraft = it.take(4000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4,
+                        label = { Text(label("اكتب رسالة للمجموعة", "Write a group post", arabic)) }
+                    )
+                    Button(
+                        enabled = groupPostDraft.isNotBlank() && !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                runCatching { StudyGroupClient.createPost(context, group.groupId, groupPostDraft) }
+                                    .onSuccess {
+                                        groupPostDraft = ""
+                                        groupPosts = runCatching { StudyGroupClient.posts(context, group.groupId) }
+                                            .getOrDefault(groupPosts)
+                                    }
+                                    .onFailure { groupError = it.localizedMessage ?: "Could not publish your post." }
+                                busy = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Send, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label("نشر", "Post", arabic))
+                    }
+                    if (groupPosts.isEmpty()) {
+                        Text(label("لا توجد منشورات بعد. ابدأ النقاش.", "No posts yet. Start the discussion.", arabic),
+                            color = Muted, fontSize = 12.sp)
+                    } else {
+                        groupPosts.take(20).forEach { post ->
+                            GlassPanel(Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(post.authorName, color = Aqua, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f))
+                                    if (post.postType == "announcement") {
+                                        Text(label("إعلان", "Announcement", arabic), color = Violet, fontSize = 10.sp)
+                                    }
+                                }
+                                Text(post.body, color = White, fontSize = 13.sp)
+                                Text(post.createdAt, color = Muted, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                    Divider(color = Color.White.copy(.12f))
+                    Text(label("لوحة الترتيب", "Leaderboard", arabic), color = White, fontWeight = FontWeight.Bold)
+                    if (groupLeaderboard.isEmpty()) {
+                        Text(label("ابدأوا بتسجيل أنشطتكم الدراسية لظهور النقاط هنا.",
+                            "Record completed study activities to start earning leaderboard points.", arabic),
+                            color = Muted, fontSize = 12.sp)
+                    } else {
+                        groupLeaderboard.take(10).forEachIndexed { index, entry ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${index + 1}.", color = Ice, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(8.dp))
+                                Text(entry.displayName, color = White, modifier = Modifier.weight(1f))
+                                Text("${entry.points} pts · ${entry.streak} 🔥", color = Mint, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    Text(label("سجّل نشاطًا أنجزته اليوم", "Record an activity you completed today", arabic),
+                        color = Muted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            Triple("quiz", label("اختبار", "Quiz", arabic), Icons.Rounded.Quiz),
+                            Triple("flashcard", label("بطاقات", "Cards", arabic), Icons.Rounded.Style),
+                            Triple("focus", label("تركيز", "Focus", arabic), Icons.Rounded.Timer)
+                        ).forEach { (activity, title, icon) ->
+                            OutlinedButton(
+                                enabled = !busy,
+                                onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        runCatching { StudyGroupClient.recordActivity(context, group.groupId, activity) }
+                                            .onSuccess { awarded ->
+                                                groupError = if (awarded) label("تم تسجيل النشاط وإضافة النقاط.",
+                                                    "Activity recorded and points added.", arabic)
+                                                else label("تم تسجيل هذا النوع من النشاط اليوم بالفعل.",
+                                                    "This activity type was already recorded today.", arabic)
+                                                groupLeaderboard = runCatching {
+                                                    StudyGroupClient.leaderboard(context, group.groupId)
+                                                }.getOrDefault(groupLeaderboard)
+                                            }
+                                            .onFailure { groupError = it.localizedMessage ?: "Could not record activity." }
+                                        busy = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                            ) {
+                                Icon(icon, null)
+                                Spacer(Modifier.width(3.dp))
+                                Text(title, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         if (!busy) {
@@ -2919,8 +3053,10 @@ private fun GroupsScreen(arabic: Boolean) {
                                 runCatching {
                                     if (group.owner) StudyGroupClient.close(context, group.groupId)
                                     else StudyGroupClient.leave(context, group.groupId)
-                                }.onSuccess { myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(emptyList()) }
-                                 .onFailure { groupError = it.localizedMessage ?: "Could not update group membership." }
+                                }.onSuccess {
+                                    myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(emptyList())
+                                    if (expandedGroupId == group.groupId) expandedGroupId = null
+                                }.onFailure { groupError = it.localizedMessage ?: "Could not update group membership." }
                                 busy = false
                             }
                         }
