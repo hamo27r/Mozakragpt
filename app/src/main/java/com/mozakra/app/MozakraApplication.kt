@@ -3,7 +3,6 @@ package com.mozakra.app
 import android.app.Application
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 
 class MozakraApplication : Application() {
@@ -14,7 +13,9 @@ class MozakraApplication : Application() {
         val firebaseApp = FirebaseApp.initializeApp(this) ?: return
         val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
         if (BuildConfig.DEBUG) {
-            appCheck.installAppCheckProviderFactory(DebugAppCheckProviderFactory.getInstance())
+            val factoryClass = Class.forName("com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory")
+            val factory = factoryClass.getMethod("getInstance").invoke(null) as com.google.firebase.appcheck.AppCheckProviderFactory
+            appCheck.installAppCheckProviderFactory(factory)
         } else {
             appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
