@@ -46,7 +46,8 @@ function buildInstructions(input: StudyAssistantInput): string {
   const taskInstruction = {
     tutor: "Answer the student's question clearly, step by step, at an introductory university level.",
     summary: "Create a comprehensive, structured study guide. Preserve all key information from the supplied source: definitions, classifications, mechanisms, step-by-step processes, equations, examples, comparisons, exceptions, and exam-relevant details. Organize with clear headings and concise bullets. Do not invent missing content; identify any gaps in the source.",
-    questions: "Create exactly five exam-style multiple-choice questions with four options each, a single correct answer, a concise explanation, and relevant source page references. Mix recall and understanding/application questions while staying strictly within the source."
+    questions: "Create exactly five exam-style multiple-choice questions with four options each, a single correct answer, a concise explanation, and relevant source page references. If the source includes past-exam examples, match their style and difficulty; otherwise use standard introductory university exam style. Mix recall and understanding/application questions while staying strictly within the source.",
+    exam_analysis: "Analyze the supplied past exam or study document. Identify recurring topics, question formats, cognitive level, apparent difficulty, and common distractor patterns. Support each finding with source page references. Do not invent frequencies or claim patterns that are not present. If the source is not an exam, say so and clearly label any content-level observations as indicative rather than past-exam trends."
   }[input.task];
 
   return [
@@ -99,7 +100,7 @@ export const studyAssistant = onCall<StudyAssistantInput>(
           "</lecture_source>",
           input.question ? `STUDENT QUESTION: ${input.question}` : "TASK: Process the lecture source as requested."
         ].join("\n\n"),
-        max_output_tokens: input.task === "summary" ? 3200 : input.task === "questions" ? 2200 : 1800,
+        max_output_tokens: input.task === "summary" ? 3200 : input.task === "questions" ? 2200 : input.task === "exam_analysis" ? 2400 : 1800,
         store: false
       });
 
