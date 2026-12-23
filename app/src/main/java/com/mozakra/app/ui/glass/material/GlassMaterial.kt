@@ -185,18 +185,25 @@ object GlassMaterial {
      *    darker content) at [TintAlphaMin]..[TintAlphaMax], thicker the brighter it is behind.
      * [palette] is the artwork's colour; [Color.Unspecified] uses [NeutralTint].
      */
-    fun surfaceTint(\n        palette: Color,\n        behindLuminance: Float,\n        intensity: GlassIntensity = GlassIntensity.Default,\n    ): Color {
+    fun surfaceTint(
+        palette: Color,
+        behindLuminance: Float,
+        intensity: GlassIntensity = GlassIntensity.Default,
+    ): Color {
         val l = behindLuminance.coerceIn(0f, 1f)
         val base = if (palette == Color.Unspecified) NeutralTint else palette.copy(alpha = 1f)
         // Washed towards white over darker content: lighter, never darker, than the palette.
         val hue = lerp(base, Color.White, (1f - l) * 0.35f)
         val tintAlpha = TintAlphaMin + (TintAlphaMax - TintAlphaMin) * l.coerceAtMost(0.6f) / 0.6f
         val d = darkness(l)
-        if (d <= 0f) return lerp(hue, Color.Black, intensity.tintDepth.coerceIn(0f, 1f))\n            .copy(alpha = (tintAlpha * intensity.tintScale).coerceIn(0f, TintAlphaMax))
+        if (d <= 0f) return lerp(hue, Color.Black, intensity.tintDepth.coerceIn(0f, 1f))
+            .copy(alpha = (tintAlpha * intensity.tintScale).coerceIn(0f, TintAlphaMax))
         val clear = lerp(Color.White, base, 0.12f)
         val clearAlpha = ClearTintAlphaMin + (ClearTintAlphaMax - ClearTintAlphaMin) * d
         val color = lerp(hue, clear, d)
-        return lerp(color, Color.Black, intensity.tintDepth.coerceIn(0f, 1f))\n            .copy(alpha = ((tintAlpha + (clearAlpha - tintAlpha) * d) * intensity.tintScale)\n                .coerceIn(0f, TintAlphaMax))
+        return lerp(color, Color.Black, intensity.tintDepth.coerceIn(0f, 1f))
+            .copy(alpha = ((tintAlpha + (clearAlpha - tintAlpha) * d) * intensity.tintScale)
+                .coerceIn(0f, TintAlphaMax))
     }
 
     /** WCAG contrast ratio of two opaque colours, 1..21. */
