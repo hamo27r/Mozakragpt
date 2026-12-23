@@ -2755,6 +2755,8 @@ private fun GroupsScreen(arabic: Boolean) {
     var groupName by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf("") }
     var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
+    var groupLeaderboards by remember { mutableStateOf(emptyMap<String, List<GroupLeaderboardEntry>>()) }
+    var progressMessage by remember { mutableStateOf<String?>(null) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var inviteToShare by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -2868,6 +2870,58 @@ private fun GroupsScreen(arabic: Boolean) {
                 Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
                 Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; groupError = null
+                            scope.launch {
+                                runCatching { StudyGroupClient.recordDailyProgress(context, group.groupId) }
+                                    .onSuccess { (points, streak) ->
+                                        progressMessage = label("تم تسجيل نشاط اليوم · $points نقطة · سلسلة $streak يوم",
+                                            "Today's activity recorded · $points points · $streak-day streak", arabic)
+                                        groupLeaderboards = groupLeaderboards + (group.groupId to
+                                            runCatching { StudyGroupClient.leaderboard(context, group.groupId) }.getOrDefault(emptyList()))
+                                    }
+                                    .onFailure { groupError = it.localizedMessage ?: "Could not record today's progress." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.EmojiEvents, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("تسجيل نشاط اليوم", "Record today's progress", arabic))
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; groupError = null
+                            scope.launch {
+                                runCatching { StudyGroupClient.leaderboard(context, group.groupId) }
+                                    .onSuccess { entries -> groupLeaderboards = groupLeaderboards + (group.groupId to entries) }
+                                    .onFailure { groupError = it.localizedMessage ?: "Could not load leaderboard." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Leaderboard, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("عرض لوحة المتصدرين", "View leaderboard", arabic))
+                }
+                if (progressMessage != null) Text(progressMessage!!, color = Mint, fontSize = 12.sp)
+                groupLeaderboards[group.groupId]?.forEach { entry ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("#${entry.rank}", color = Aqua, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(10.dp))
+                        Text(entry.displayName, color = White, modifier = Modifier.weight(1f))
+                        Text("${entry.points} pts · ${entry.streak}d", color = Muted, fontSize = 11.sp)
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         if (!busy) {
@@ -3611,24 +3665,257 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
 
 @Composable
 private fun ProfileScreen(arabic: Boolean) {
-    ScreenColumn {
-        Box(Modifier.size(78.dp).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.4f)))),
-            contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Person, null, tint = White, modifier = Modifier.size(38.dp))
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf(runCatching { AccountClient.status(context) }.getOrNull()) }
+    var firebaseConfigured by remember { mutableStateOf(runCatching { AccountClient.status(context); true }.getOrDefault(false)) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var pendingCloudRestore by remember { mutableStateOf<CloudStudySnapshot?>(null) }
+    var confirmDeleteCloud by remember { mutableStateOf(false) }
+
+    fun runAccountAction(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        message = null
+        scope.launch {
+            runCatching { action() }
+                .onSuccess {
+                    account = runCatching { AccountClient.status(context) }.getOrNull()
+                    firebaseConfigured = true
+                    message = label("تم تنفيذ العملية بنجاح.", "Operation completed successfully.", arabic)
+                    password = ""
+                }
+                .onFailure { error = it.localizedMessage ?: "Account operation failed." }
+            busy = false
         }
+    }
+
+    fun applyCloudStores(stores: Map<String, Map<String, Any>>): Boolean {
+        return stores.all { (name, values) ->
+            val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            values.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> throw IllegalArgumentException("Unsupported cloud preference value.")
+                }
+            }
+            editor.commit()
+        }
+    }
+
+    ScreenColumn {
         Text(label("حسابك في Mozakra", "Your Mozakra account", arabic),
             color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("تسجيل الدخول والحسابات", "Sign-in and accounts", arabic),
-                color = White, fontWeight = FontWeight.Bold)
-            Text(label("واجهة الحساب جاهزة للتطوير، وسيتم توصيل تسجيل الدخول والمزامنة الآمنة في مرحلة الخدمات الخلفية.", "The account interface is prepared; secure sign-in and sync will be connected in the backend phase.", arabic),
-                color = Muted, fontSize = 13.sp)
-            Text(
-                label("تسجيل الدخول غير متاح في هذه النسخة؛ لا يتم جمع بيانات حساب أو إرسالها إلى خادم.",
-                    "Sign-in is unavailable in this build; no account data is collected or sent to a server.", arabic),
-                color = Muted, fontSize = 12.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Person, null, tint = Aqua)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        account?.email ?: label("لا يوجد حساب مسجل", "No account signed in", arabic),
+                        color = White, fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        when {
+                            !firebaseConfigured -> label("إعداد Firebase غير مكتمل", "Firebase is not configured", arabic)
+                            account?.isAnonymous == true -> label("جلسة مؤقتة على هذا الجهاز", "Temporary device session", arabic)
+                            account != null -> label("الحساب جاهز للمزامنة", "Account ready for cloud sync", arabic)
+                            else -> label("سجّل الدخول أو أنشئ حسابًا", "Sign in or create an account", arabic)
+                        },
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
+            }
+            if (!firebaseConfigured) {
+                Text(label(
+                    "يلزم إضافة ملف Firebase الخاص بالتطبيق وتفعيل Email/Password Authentication قبل استخدام الحسابات.",
+                    "The publisher must add the app's Firebase configuration and enable Email/Password Authentication before accounts can be used.",
+                    arabic
+                ), color = Color(0xFFFFD28A), fontSize = 12.sp)
+            } else if (account == null || account.isAnonymous) {
+                OutlinedTextField(
+                    value = email, onValueChange = { email = it.take(254) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(label("البريد الإلكتروني", "Email address", arabic)) },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it.take(128) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(label("كلمة المرور", "Password", arabic)) },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                Button(
+                    onClick = { runAccountAction { AccountClient.createAccount(context, email, password) } },
+                    enabled = !busy && email.isNotBlank() && password.length >= 8,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(label("إنشاء حساب", "Create account", arabic)) }
+                OutlinedButton(
+                    onClick = { runAccountAction { AccountClient.signIn(context, email, password) } },
+                    enabled = !busy && email.isNotBlank() && password.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(label("تسجيل الدخول", "Sign in", arabic)) }
+                TextButton(
+                    onClick = { runAccountAction { AccountClient.sendPasswordReset(context, email) } },
+                    enabled = !busy && email.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(label("نسيت كلمة المرور؟ إرسال رابط الاستعادة", "Forgot password? Send reset link", arabic)) }
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        runCatching { AccountClient.signOut(context) }
+                            .onSuccess { account = null; message = label("تم تسجيل الخروج.", "Signed out.", arabic) }
+                            .onFailure { error = it.localizedMessage }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(label("تسجيل الخروج", "Sign out", arabic)) }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+            message?.let { Text(it, color = Mint, fontSize = 12.sp) }
         }
+
+        if (account != null && account?.isAnonymous == false) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.CloudSync, null, tint = Aqua, modifier = Modifier.size(30.dp))
+                Text(label("مزامنة بيانات المذاكرة", "Study data cloud sync", arabic),
+                    color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(label(
+                    "ارفع الملاحظات والبطاقات والخطة والتقدم والإعدادات إلى حسابك، أو استعدها على جهاز آخر. ملفات المحاضرات ونصوصها الكبيرة تظل محلية.",
+                    "Upload notes, flashcards, planner tasks, progress and settings to your account, or restore them on another device. Original lecture files and the extracted lecture library remain local.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+                Button(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; error = null
+                            scope.launch {
+                                runCatching { StudySyncClient.upload(context) }
+                                    .onSuccess { message = label("تم رفع بيانات المذاكرة إلى حسابك.", "Study data uploaded to your account.", arabic) }
+                                    .onFailure { error = it.localizedMessage ?: "Cloud upload failed." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.CloudUpload, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("رفع نسخة إلى السحابة", "Upload to cloud", arabic))
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; error = null
+                            scope.launch {
+                                runCatching { StudySyncClient.download(context) }
+                                    .onSuccess { snapshot ->
+                                        if (snapshot == null) message = label("لا توجد نسخة سحابية لهذا الحساب بعد.", "No cloud backup exists for this account yet.", arabic)
+                                        else pendingCloudRestore = snapshot
+                                    }
+                                    .onFailure { error = it.localizedMessage ?: "Cloud restore failed." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.CloudDownload, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("استعادة من السحابة", "Restore from cloud", arabic))
+                }
+                Text(label(
+                    "الاستعادة تستبدل الأقسام الموجودة في النسخة السحابية؛ لن يتم حذف بيانات الأقسام غير الموجودة فيها.",
+                    "Restore replaces only the sections present in the cloud backup; other local sections are left unchanged.",
+                    arabic
+                ), color = Muted, fontSize = 11.sp)
+                TextButton(
+                    onClick = { confirmDeleteCloud = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(label("حذف النسخة السحابية من حسابي", "Delete my cloud backup", arabic),
+                        color = Color(0xFFFFB4AB))
+                }
+            }
+        }
+    }
+
+    if (confirmDeleteCloud) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteCloud = false },
+            title = { Text(label("حذف النسخة السحابية؟", "Delete cloud backup?", arabic)) },
+            text = {
+                Text(label(
+                    "سيتم حذف نسخة بيانات المذاكرة المخزنة في حسابك السحابي. لن تتأثر البيانات الموجودة على هذا الجهاز.",
+                    "This deletes the study-data backup stored in your cloud account. Data on this device will not be changed.",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteCloud = false
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            runCatching { StudySyncClient.deleteCloudData(context) }
+                                .onSuccess { message = label("تم حذف النسخة السحابية.", "Cloud backup deleted.", arabic) }
+                                .onFailure { error = it.localizedMessage ?: "Cloud deletion failed." }
+                            busy = false
+                        }
+                    }
+                }) { Text(label("حذف النسخة", "Delete backup", arabic), color = Color(0xFFFFB4AB)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteCloud = false }) { Text(label("إلغاء", "Cancel", arabic)) }
+            }
+        )
+    }
+
+    pendingCloudRestore?.let { snapshot ->
+        AlertDialog(
+            onDismissRequest = { pendingCloudRestore = null },
+            title = { Text(label("تأكيد استعادة بيانات السحابة", "Confirm cloud restore", arabic)) },
+            text = {
+                Text(label(
+                    "سيتم استبدال ${snapshot.stores.size} أقسام من بياناتك المحلية ببيانات حسابك السحابي. هل تريد المتابعة؟",
+                    "This will replace ${snapshot.stores.size} sections of local data with the cloud copy. Continue?",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val previous = snapshot.stores.keys.associateWith { name ->
+                        context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                    }
+                    val restored = runCatching { applyCloudStores(snapshot.stores) }.getOrDefault(false)
+                    if (!restored) {
+                        applyCloudStores(previous)
+                        error = label("تعذرت الاستعادة؛ تمت محاولة إرجاع البيانات السابقة.", "Restore failed; previous data was rolled back where possible.", arabic)
+                    } else {
+                        message = label("تمت استعادة بياناتك. يتم تحديث التطبيق الآن.", "Cloud data restored. Refreshing the app now.", arabic)
+                        (context as? ComponentActivity)?.recreate()
+                    }
+                    pendingCloudRestore = null
+                }) { Text(label("استعادة", "Restore", arabic)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCloudRestore = null }) { Text(label("إلغاء", "Cancel", arabic)) }
+            }
+        )
     }
 }
