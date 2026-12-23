@@ -1836,7 +1836,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             OutlinedButton(onClick = onPickText, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Description, null)
                 Spacer(Modifier.width(8.dp))
-                Text(label("اختيار ملف نصي TXT أو Markdown", "Choose TXT or Markdown file", arabic))
+                Text(label("اختيار ملف دراسة", "Choose TXT, DOCX, PPTX, HTML, RTF, or CSV", arabic))
             }
             if (selectedPdf != null) {
                 Spacer(Modifier.height(8.dp))
@@ -1864,7 +1864,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                             languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                             textToSpeech.language = Locale.getDefault()
                         }
-                        splitTextForSpeech(pdfText).forEachIndexed { index, chunk ->
+                        splitTextForSpeech(pdfText.replace(Regex("\\\\[صفحة \\\\d+\\\\]"), "").replace("[OCR]", "")).forEachIndexed { index, chunk ->
                             textToSpeech.speak(
                                 chunk,
                                 if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
