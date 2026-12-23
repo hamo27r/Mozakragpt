@@ -28,6 +28,7 @@ import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import android.net.Uri
@@ -338,6 +339,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MozakraApp() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var route by remember { mutableStateOf("home") }
     val appSettingsPrefs = remember { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) }
     var arabic by remember { mutableStateOf(appSettingsPrefs.getBoolean("arabic", true)) }
@@ -386,6 +388,9 @@ private fun MozakraApp() {
     var chatSent by remember { mutableStateOf(false) }
     var pdfAnswer by remember { mutableStateOf("") }
     var pdfSummary by remember { mutableStateOf("") }
+    var pdfQuestions by remember { mutableStateOf("") }
+    var pdfAiBusy by remember { mutableStateOf(false) }
+    var pdfAiError by remember { mutableStateOf<String?>(null) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
     var pdfText by remember { mutableStateOf("") }
     var pdfLoading by remember { mutableStateOf(false) }
@@ -797,12 +802,59 @@ private fun MozakraApp() {
                             )
                             "pdf" -> AskPdfScreen(
                                 arabic, chatText,
-                                { chatText = it; chatSent = false; pdfAnswer = "" },
+                                { chatText = it; chatSent = false; pdfAnswer = ""; pdfAiError = null },
                                 chatSent,
-                                { recordStudyActivity(context); pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
+                                {
+                                    if (!pdfAiBusy) {
+                                        recordStudyActivity(context)
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.TUTOR, pdfText,
+                                                    if (arabic) "ar" else "en", chatText
+                                                ).answer
+                                            }.onSuccess { answer -> pdfAnswer = answer; chatSent = true }
+                                             .onFailure { error -> pdfAiError = error.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
-                                pdfSummary,
-                                { pdfSummary = buildLocalPdfSummary(pdfText) },
+                                pdfSummary, pdfQuestions, pdfAiBusy, pdfAiError,
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.SUMMARY, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfSummary = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.QUESTIONS, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfQuestions = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
                                 { imagePicker.launch(arrayOf("image/*")) },
                                 { textPicker.launch(arrayOf("text/plain", "text/markdown", "text/*")) }
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
@@ -1743,7 +1795,8 @@ private fun PlannerScreen(
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
-                         pdfSummary: String, onSummarize: () -> Unit,
+                         pdfSummary: String, pdfQuestions: String, aiBusy: Boolean, aiError: String?,
+                         onSummarize: () -> Unit, onGenerateQuestions: () -> Unit,
                          onPickImage: () -> Unit, onPickText: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
@@ -1761,7 +1814,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text(label("اسأل محاضرتك", "Ask your lecture", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("ارفع ملف PDF أو صورة من ملاحظاتك. استخراج النص يدعم OCR عربي وإنجليزي؛ تنزيل نموذج العربية يحتاج اتصالًا بالإنترنت أول مرة. إجابات الذكاء الاصطناعي ما زالت ضمن التطوير.", "Upload a PDF or an image of your notes. Text extraction supports Arabic and English OCR; the Arabic model needs internet access for its first download. AI answers are still under development.", arabic),
+            Text(label("ارفع محاضرتك واسأل عنها، أو أنشئ ملخصًا وأسئلة اختيار من متعدد مع الاستناد إلى النص وأرقام الصفحات.", "Upload a lecture to ask questions, create a structured summary, or generate multiple-choice questions grounded in its text and page markers.", arabic),
                 color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = onPickPdf, modifier = Modifier.fillMaxWidth()) {
@@ -1805,17 +1858,39 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             }
             OutlinedButton(
                 onClick = onSummarize,
-                enabled = pdfText.isNotBlank() && !pdfLoading,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Rounded.AutoAwesome, null)
                 Spacer(Modifier.width(8.dp))
-                Text(label("إنشاء ملخص أولي من الملف", "Create a quick local summary", arabic))
+                Text(label("إنشاء ملخص ذكي من المحاضرة", "Generate AI study summary", arabic))
+            }
+            OutlinedButton(
+                onClick = onGenerateQuestions,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Quiz, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إنشاء 5 أسئلة امتحان من المحاضرة", "Generate 5 exam questions", arabic))
+            }
+            if (aiBusy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+                Text(label("الذكاء الاصطناعي بيجهز النتيجة...", "AI is preparing your result...", arabic), color = Muted, fontSize = 12.sp)
+            }
+            if (aiError != null) {
+                Text(aiError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+            if (pdfQuestions.isNotBlank()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("أسئلة امتحان من مصدرك", "Source-grounded exam questions", arabic), color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfQuestions, color = White, fontSize = 13.sp)
+                }
             }
             if (pdfSummary.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 GlassPanel(Modifier.fillMaxWidth()) {
-                    Text(label("ملخص أولي من محتوى الملف", "Quick summary from document text", arabic),
+                    Text(label("ملخص ذكي من المحاضرة", "AI study summary", arabic),
                         color = Aqua, fontWeight = FontWeight.Bold)
                     Text(pdfSummary, color = White, fontSize = 13.sp)
                     Button(
@@ -1834,9 +1909,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                         Spacer(Modifier.width(8.dp))
                         Text(label("استمع للملخص", "Listen to summary", arabic))
                     }
-                    Text(label("الصوت يستخدم محرك تحويل النص إلى كلام الموجود على جهازك.", "Audio uses the text-to-speech engine available on your device.", arabic),
-                        color = Muted, fontSize = 11.sp)
-                    Text(label("ملخص آلي محلي يعتمد على تكرار الكلمات والجمل، وليس تلخيصًا بالذكاء الاصطناعي.", "A local extractive summary based on sentence and term frequency, not an AI-generated summary.", arabic),
+                    Text(label("يمكنك الاستماع إلى الملخص باستخدام محرك تحويل النص إلى كلام الموجود على جهازك.", "Listen using your device text-to-speech engine.", arabic),
                         color = Muted, fontSize = 11.sp)
                 }
             }
@@ -1845,16 +1918,16 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             placeholder = { Text(label("اكتب سؤالك هنا...", "Type your question...", arabic), color = Muted) },
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
                 focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f)))
-        Button(onClick = onSend, enabled = value.isNotBlank() && pdfText.isNotBlank() && !pdfLoading, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onSend, enabled = value.isNotBlank() && pdfText.length >= 40 && !pdfLoading && !aiBusy, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Send, null)
             Spacer(Modifier.width(8.dp))
             Text(label("إرسال السؤال", "Send question", arabic))
         }
         if (sent) GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("مقاطع مرتبطة بسؤالك من الملف", "Relevant passages from your PDF", arabic),
+            Text(label("إجابة الذكاء الاصطناعي من المحاضرة", "AI answer grounded in your lecture", arabic),
                 color = Aqua, fontWeight = FontWeight.Bold)
             Text(pdfAnswer.orEmpty(), color = White, fontSize = 13.sp)
-            Text(label("دي نتائج بحث محلي بالكلمات المفتاحية، وليست إجابة من نموذج ذكاء اصطناعي.", "These are local keyword matches, not an AI-generated answer.", arabic),
+            Text(label("الإجابة مبنية على النص المرفوع، مع الإشارة إلى أرقام الصفحات المتاحة في المصدر.", "This answer is grounded in the uploaded source and uses available page markers.", arabic),
                 color = Muted, fontSize = 11.sp)
         }
     }
