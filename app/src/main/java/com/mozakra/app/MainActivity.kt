@@ -4428,7 +4428,7 @@ private fun ProfileScreen(arabic: Boolean) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmSignIn = false }) {
-                    Text(label("إلغاء", "Cancel"))
+                    Text(label("إلغاء", "Cancel", arabic))
                 }
             }
         )
