@@ -24,10 +24,10 @@ object ExhaleGlassTokens {
     /**
      * How far the glass sits between clear and tinted, as multipliers on a surface's own spec.
      * [DefaultIntensity] is the identity, so a surface keeps the look it was tuned for until the
-     * slider moves.
+     * slider moves. Non-finite values safely fall back to the clear end of the curve.
      */
     fun intensity(value: Float): GlassIntensity {
-        val t = value.coerceIn(0f, 1f)
+        val t = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
         if (t <= DefaultIntensity) {
             val u = t / DefaultIntensity
             return GlassIntensity(
