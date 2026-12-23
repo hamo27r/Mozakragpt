@@ -120,5 +120,6 @@ export {
   createStudyGroup,
   joinStudyGroup,
   listMyStudyGroups,
-  leaveStudyGroup
+  leaveStudyGroup,
+  closeStudyGroup
 } from "./groups.js";
