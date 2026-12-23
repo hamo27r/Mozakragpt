@@ -50,3 +50,13 @@ export const loadStudyData = onCall(
     };
   }
 );
+
+
+export const deleteStudyData = onCall(
+  { region: "us-central1", enforceAppCheck: true, maxInstances: 5 },
+  async (request) => {
+    const uid = authenticatedUid(request);
+    await db.collection("user_study_data").doc(uid).delete();
+    return { deleted: true };
+  }
+);
