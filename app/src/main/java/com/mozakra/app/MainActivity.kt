@@ -389,6 +389,7 @@ private fun MozakraApp() {
     var pdfAnswer by remember { mutableStateOf("") }
     var pdfSummary by remember { mutableStateOf("") }
     var pdfQuestions by remember { mutableStateOf("") }
+    var pdfExamAnalysis by remember { mutableStateOf("") }
     var pdfAiBusy by remember { mutableStateOf(false) }
     var pdfAiError by remember { mutableStateOf<String?>(null) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
@@ -458,6 +459,7 @@ private fun MozakraApp() {
             pdfText = ""
             pdfAnswer = ""
             pdfSummary = ""
+            pdfExamAnalysis = ""
             chatSent = false
             pdfError = null
             pdfLoading = true
@@ -625,6 +627,7 @@ private fun MozakraApp() {
                                         selectedPdf = lecture.title
                                         pdfText = text
                                         pdfSummary = ""
+                                        pdfExamAnalysis = ""
                                         pdfAnswer = ""
                                         chatText = ""
                                         chatSent = false
@@ -828,7 +831,7 @@ private fun MozakraApp() {
                                     }
                                 },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
-                                pdfSummary, pdfQuestions, pdfAiBusy, pdfAiError,
+                                pdfSummary, pdfQuestions, pdfExamAnalysis, pdfAiBusy, pdfAiError,
                                 {
                                     if (!pdfAiBusy) {
                                         pdfAiBusy = true
@@ -856,6 +859,22 @@ private fun MozakraApp() {
                                                     if (arabic) "ar" else "en"
                                                 ).answer
                                             }.onSuccess { pdfQuestions = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.EXAM_ANALYSIS, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfExamAnalysis = it }
                                              .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
                                             pdfAiBusy = false
                                         }
