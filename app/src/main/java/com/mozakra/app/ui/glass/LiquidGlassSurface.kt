@@ -70,7 +70,7 @@ fun LiquidGlassSurface(
     val glassRole = if (dockMaterial) GlassRole.Dock else GlassRole.Pill
     val behindLuminance = behindColor.luminance()
     val glassSpec = GlassMaterial.spec(glassRole, behindLuminance)
-    val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance)
+    val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance, intensity)
     val lightAngle = rememberGlassLightAngle(enabled = dockMaterial)
     val backdrop = LocalLiquidGlassBackdrop.current
     val capturedGlass = if (backdrop != null) {
