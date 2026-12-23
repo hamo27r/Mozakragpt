@@ -3783,8 +3783,8 @@ private fun CloudSyncSettings(arabic: Boolean) {
                 Text(label("النسخ السحابي", "Cloud backup", arabic),
                     color = White, fontWeight = FontWeight.Bold)
                 Text(label(
-                    "ارفع نسخة مشفرة الجلسة على خادمك الخاص أو استعد آخر نسخة سحابية.",
-                    "Store a private backup on your Supabase project or restore its latest copy.",
+                    "ارفع نسخة خاصة بجلستك على خادمك أو استعد آخر نسخة سحابية.",
+                    "Store a private backup for this session on your Supabase project or restore its latest copy.",
                     arabic
                 ), color = Muted, fontSize = 12.sp)
             }
