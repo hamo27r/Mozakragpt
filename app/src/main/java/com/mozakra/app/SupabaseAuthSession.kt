@@ -91,6 +91,15 @@ internal object SupabaseAuthSession {
         }
     }
 
+    suspend fun sendPasswordResetEmail(email: String) = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        require(cleanEmail.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
+            "Enter a valid email address."
+        }
+        // Supabase returns a generic success response to avoid exposing whether an account exists.
+        request("/auth/v1/recover", JSONObject().put("email", cleanEmail))
+    }
+
     suspend fun signInWithEmailPassword(
         context: Context,
         email: String,
