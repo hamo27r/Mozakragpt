@@ -32,3 +32,11 @@ test("rejects unsupported tasks and oversized input", () => {
     task: "summary", language: "en", sourceText: "x".repeat(50_001)
   }));
 });
+
+
+test("accepts source-grounded past-exam analysis", () => {
+  const request = validateStudyAssistantInput({
+    task: "exam_analysis", language: "en", sourceText
+  });
+  assert.equal(request.task, "exam_analysis");
+});
