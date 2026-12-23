@@ -1,12 +1,12 @@
 name: Supabase AI backend checks
 on:
   pull_request:
-    branches: [ "feature/liquid-glass-foundation", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth", "feat/ambassador-referrals" ]
+    branches: [ "feature/liquid-glass-foundation", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth", "feat/ambassador-referrals", "feat/group-post-reporting" ]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
   push:
-    branches: [ "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/ambassador-referrals" ]
+    branches: [ "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/ambassador-referrals", "feat/group-post-reporting" ]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
