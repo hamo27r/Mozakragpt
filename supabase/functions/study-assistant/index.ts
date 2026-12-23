@@ -66,8 +66,10 @@ Deno.serve(async (req: Request) => {
   const { data: userData, error: authError } = await authClient.auth.getUser(token);
   if (authError || !userData.user) return json(401, { error: "Your session is invalid or expired. Sign in again." });
 
+  // 50,000 UTF-16 characters can exceed 70 KB in UTF-8 (especially Arabic/mixed text).
+  // The character-count guard below remains authoritative after parsing.
   const contentLength = Number(req.headers.get("content-length") ?? "0");
-  if (contentLength > 70_000) return json(413, { error: "The submitted study material is too large." });
+  if (contentLength > 300_000) return json(413, { error: "The submitted study material is too large." });
 
   let body: any;
   try {
