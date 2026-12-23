@@ -126,6 +126,26 @@ internal object StudyGroupClient {
         )
     }
 
+    suspend fun reportPost(
+        context: Context,
+        postId: String,
+        reason: String,
+        details: String = ""
+    ) {
+        require(postId.matches(Regex("[0-9a-fA-F-]{36}"))) { "Invalid post." }
+        require(reason in setOf("spam", "harassment", "unsafe", "misinformation", "other")) {
+            "Choose a valid report reason."
+        }
+        require(details.length <= 500) { "Report details must be 500 characters or fewer." }
+        call(
+            context,
+            JSONObject().put("action", "posts_report")
+                .put("postId", postId)
+                .put("reason", reason)
+                .put("details", details.trim())
+        )
+    }
+
     suspend fun recordActivity(context: Context, groupId: String, activityType: String): Boolean {
         requireValidGroupId(groupId)
         require(activityType in setOf("quiz", "flashcard", "focus", "note", "planner", "lecture")) {
