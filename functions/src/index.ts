@@ -126,3 +126,5 @@ export {
 
 export { recordGroupActivity, getGroupLeaderboard } from "./group-progress.js";
 export { saveStudyData, loadStudyData, deleteStudyData } from "./study-sync.js";
+
+export { createGroupPost, listGroupPosts, deleteGroupPost } from "./group-posts.js";
