@@ -12,7 +12,8 @@ import com.google.android.gms.tasks.Task
 internal enum class StudyAssistantTask(val wireValue: String) {
     TUTOR("tutor"),
     SUMMARY("summary"),
-    QUESTIONS("questions")
+    QUESTIONS("questions"),
+    EXAM_ANALYSIS("exam_analysis")
 }
 
 internal data class StudyAssistantResponse(val answer: String)
