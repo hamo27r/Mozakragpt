@@ -3836,6 +3836,10 @@ private fun ProfileScreen(arabic: Boolean) {
     val scope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var referralCode by remember { mutableStateOf("") }
+    var ambassadorCode by remember { mutableStateOf<String?>(null) }
+    var ambassadorReferrals by remember { mutableIntStateOf(0) }
+    var referralError by remember { mutableStateOf<String?>(null) }
     var account by remember { mutableStateOf(runCatching { AccountClient.status(context) }.getOrNull()) }
     var firebaseConfigured by remember { mutableStateOf(runCatching { AccountClient.status(context); true }.getOrDefault(false)) }
     var busy by remember { mutableStateOf(false) }
@@ -3857,7 +3861,11 @@ private fun ProfileScreen(arabic: Boolean) {
                     message = label("تم تنفيذ العملية بنجاح.", "Operation completed successfully.", arabic)
                     password = ""
                 }
-                .onFailure { error = it.localizedMessage ?: "Account operation failed." }
+                .onFailure {
+                    account = runCatching { AccountClient.status(context) }.getOrNull()
+                    firebaseConfigured = runCatching { AccountClient.status(context); true }.getOrDefault(false)
+                    error = it.localizedMessage ?: "Account operation failed."
+                }
             busy = false
         }
     }
@@ -3923,8 +3931,23 @@ private fun ProfileScreen(arabic: Boolean) {
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     singleLine = true
                 )
+                OutlinedTextField(
+                    value = referralCode,
+                    onValueChange = { referralCode = it.filter(Char::isLetterOrDigit).take(10).uppercase() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(label("رمز دعوة سفير (اختياري)", "Ambassador invite code (optional)", arabic)) },
+                    singleLine = true
+                )
                 Button(
-                    onClick = { runAccountAction { AccountClient.createAccount(context, email, password) } },
+                    onClick = {
+                        runAccountAction {
+                            AccountClient.createAccount(context, email, password)
+                            if (referralCode.isNotBlank()) {
+                                runCatching { AmbassadorClient.redeem(context, referralCode) }
+                                    .onFailure { referralError = it.localizedMessage ?: "Invitation code could not be applied." }
+                            }
+                        }
+                    },
                     enabled = !busy && email.isNotBlank() && password.length >= 8,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(label("إنشاء حساب", "Create account", arabic)) }
@@ -3951,6 +3974,7 @@ private fun ProfileScreen(arabic: Boolean) {
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
             error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+            referralError?.let { Text(it, color = Color(0xFFFFD28A), fontSize = 11.sp) }
             message?.let { Text(it, color = Mint, fontSize = 12.sp) }
         }
 
