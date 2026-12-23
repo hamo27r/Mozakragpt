@@ -3003,7 +3003,7 @@ private fun GroupsScreen(arabic: Boolean) {
                 Text(label("إنشاء مجموعة", "Create group", arabic))
             }
             OutlinedTextField(
-                value = inviteCode, onValueChange = { inviteCode = it.filter { c -> c.isLetterOrDigit() }.take(20).uppercase() },
+                value = inviteCode, onValueChange = { inviteCode = it.filter { c -> c.isLetterOrDigit() }.take(12).uppercase() },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(label("رمز الدعوة المكوّن من 12 حرفًا", "12-character invite code", arabic)) },
                 singleLine = true
