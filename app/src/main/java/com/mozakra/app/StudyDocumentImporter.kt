@@ -70,7 +70,7 @@ internal object StudyDocumentImporter {
                 if (!entry.isDirectory) {
                     val name = entry.name
                     val relevant = if (isPowerPoint) {
-                        Regex("ppt/slides/slide\\\\d+\\\\.xml").matches(name)
+                        Regex("ppt/slides/slide\\d+\\.xml").matches(name)
                     } else name == "word/document.xml"
                     val output = if (relevant) ByteArrayOutputStream() else null
                     val buffer = ByteArray(4 * 1024)
