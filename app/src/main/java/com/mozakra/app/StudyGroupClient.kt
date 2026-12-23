@@ -17,7 +17,14 @@ internal data class StudyGroupSummary(
     val memberCount: Int
 )
 
-internal data class GroupLeaderboardEntry(\n    val rank: Int,\n    val displayName: String,\n    val points: Int,\n    val streak: Int\n)\n\ninternal data class CreatedStudyGroup(
+internal data class GroupLeaderboardEntry(
+    val rank: Int,
+    val displayName: String,
+    val points: Int,
+    val streak: Int
+)
+
+internal data class CreatedStudyGroup(
     val groupId: String,
     val name: String,
     val inviteCode: String,
