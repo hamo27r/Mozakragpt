@@ -15,7 +15,14 @@ Supply these environment variables to Gradle:
 - `MOZAKRA_RELEASE_KEY_ALIAS`: release key alias.
 - `MOZAKRA_RELEASE_KEY_PASSWORD`: key password.
 
-The GitHub Actions release workflow reads the corresponding repository Actions secrets. Without all four values, release builds remain unsigned rather than silently using a debug key.
+The GitHub Actions release workflow reads these repository **Settings → Secrets and variables → Actions** secrets:
+
+- `MOZAKRA_RELEASE_KEYSTORE_BASE64`: base64-encoded contents of the new `.jks` keystore.
+- `MOZAKRA_RELEASE_STORE_PASSWORD`
+- `MOZAKRA_RELEASE_KEY_ALIAS`
+- `MOZAKRA_RELEASE_KEY_PASSWORD`
+
+Without all four values, release builds remain unsigned rather than silently using a debug key. Never add these values to source files or chat.
 
 ## Future updates
 
