@@ -4112,6 +4112,10 @@ private fun ProfileScreen(arabic: Boolean) {
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
     var confirmSignIn by remember { mutableStateOf(false) }
+    var referralInvite by remember { mutableStateOf<ReferralInvite?>(null) }
+    var referralInput by remember { mutableStateOf("") }
+    var referralBusy by remember { mutableStateOf(false) }
+    var referralMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         runCatching { StudyProfileClient.get(context) }
@@ -4123,6 +4127,9 @@ private fun ProfileScreen(arabic: Boolean) {
                 message = it.localizedMessage ?: "Could not load your profile."
                 messageIsError = true
             }
+        runCatching { StudyReferralClient.get(context) }
+            .onSuccess { referralInvite = it }
+            .onFailure { referralMessage = it.localizedMessage ?: "Could not load invite code." }
         loading = false
     }
 
@@ -4263,6 +4270,98 @@ private fun ProfileScreen(arabic: Boolean) {
             message?.let {
                 Text(it, color = if (messageIsError) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp)
             }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("دعوة الأصدقاء", "Invite friends", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(label(
+                "أنشئ كود دعوة وشاركه مع زملائك. كل حساب جديد يمكنه استخدام كود واحد فقط، ولا يمكن استخدام كودك على حسابك.",
+                "Create an invite code and share it with classmates. Each account can redeem one code, and you cannot redeem your own code.",
+                arabic
+            ), color = Muted, fontSize = 12.sp)
+            if (referralInvite != null) {
+                Text(label("كودك: ${referralInvite!!.code}", "Your code: ${referralInvite!!.code}", arabic),
+                    color = Aqua, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(label("دعوات ناجحة: ${referralInvite!!.referrals}",
+                    "Successful referrals: ${referralInvite!!.referrals}", arabic),
+                    color = White, fontSize = 13.sp)
+                OutlinedButton(
+                    onClick = {
+                        val shareText = label(
+                            "انضم إلى Mozakra للمذاكرة معايا. استخدم كود الدعوة: ${referralInvite!!.code}",
+                            "Join me on Mozakra for studying. Use my invite code: ${referralInvite!!.code}",
+                            arabic
+                        )
+                        context.startActivity(Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            },
+                            label("مشاركة كود الدعوة", "Share invite code", arabic)
+                        ))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Share, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("مشاركة الكود", "Share code", arabic))
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (!referralBusy) {
+                            referralBusy = true
+                            scope.launch {
+                                runCatching { StudyReferralClient.create(context) }
+                                    .onSuccess {
+                                        referralInvite = it
+                                        referralMessage = label("تم إنشاء كود الدعوة.", "Invite code created.", arabic)
+                                    }
+                                    .onFailure {
+                                        referralMessage = it.localizedMessage ?: "Could not create invite code."
+                                    }
+                                referralBusy = false
+                            }
+                        }
+                    },
+                    enabled = !referralBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(label("إنشاء كود دعوة", "Create invite code", arabic))
+                }
+            }
+            Divider(color = White.copy(alpha = .12f))
+            Text(label("عندك كود من صديق؟", "Have a friend's code?", arabic),
+                color = White, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = referralInput,
+                onValueChange = { referralInput = it.filter { ch -> ch.isLetterOrDigit() }.take(12).uppercase(); referralMessage = null },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(label("كود الدعوة (12 خانة)", "Invite code (12 characters)", arabic)) }
+            )
+            OutlinedButton(
+                onClick = {
+                    if (!referralBusy) {
+                        referralBusy = true
+                        scope.launch {
+                            runCatching { StudyReferralClient.redeem(context, referralInput) }
+                                .onSuccess {
+                                    referralInput = ""
+                                    referralMessage = label("تم تسجيل الدعوة على حسابك.", "Invite successfully applied to your account.", arabic)
+                                }
+                                .onFailure {
+                                    referralMessage = it.localizedMessage ?: "Could not redeem invite code."
+                                }
+                            referralBusy = false
+                        }
+                    }
+                },
+                enabled = !referralBusy && referralInput.length == 12,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(label("تفعيل كود الدعوة", "Redeem invite code", arabic)) }
+            if (referralBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            referralMessage?.let { Text(it, color = Mint, fontSize = 12.sp) }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("حماية بياناتك", "Your data", arabic),
