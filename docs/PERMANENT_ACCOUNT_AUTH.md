@@ -33,6 +33,17 @@ The app calls `POST /auth/v1/token?grant_type=password` and stores the returned 
 - Access and refresh tokens remain encrypted using Android Keystore-backed AES-GCM.
 - Signing into a different account replaces the current local auth session. Local files remain on the device; review which account is active before uploading local study data to cloud sync.
 
-## Current limitation
+## Password recovery
 
-This adds email/password linking and password sign-in. Password reset email UI, OAuth providers, and explicit sign-out/account deletion flows are separate follow-up work.
+From the existing-account sign-in dialog, choose **Forgot password? Send reset
+link** after entering the account email. The app calls Supabase Auth
+`POST /auth/v1/recover`. Supabase sends the recovery email when the address
+matches an account and the project's email provider/SMTP settings allow it.
+The app displays a generic confirmation message to avoid revealing whether an
+email address is registered. Follow the recovery link using the destination
+configured in Supabase.
+
+## Current limitations
+
+OAuth providers, explicit sign-out/account deletion flows, and a custom
+in-app password-change screen are separate follow-up work.
