@@ -3000,7 +3000,7 @@ private fun GroupsScreen(arabic: Boolean) {
                 Text(label("إنشاء مجموعة", "Create group", arabic))
             }
             OutlinedTextField(
-                value = inviteCode, onValueChange = { inviteCode = it.filter { c -> c.isLetterOrDigit() }.take(12).uppercase() },
+                value = inviteCode, onValueChange = { inviteCode = it.filter { c -> c.isLetterOrDigit() }.take(20).uppercase() },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(label("رمز الدعوة المكوّن من 12 حرفًا", "12-character invite code", arabic)) },
                 singleLine = true
@@ -4335,10 +4335,10 @@ private fun ProfileScreen(arabic: Boolean) {
                 color = White, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = referralInput,
-                onValueChange = { referralInput = it.filter { ch -> ch in '0'..'9' || ch.uppercaseChar() in 'A'..'F' }.take(12).uppercase(); referralMessage = null },
+                onValueChange = { referralInput = it.filter { ch -> ch in '0'..'9' || ch.uppercaseChar() in 'A'..'F' }.take(20).uppercase(); referralMessage = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(label("كود الدعوة (12 خانة)", "Invite code (12 characters)", arabic)) }
+                label = { Text(label("كود الدعوة (20 خانة)", "Invite code (20 characters)", arabic)) }
             )
             OutlinedButton(
                 onClick = {
@@ -4357,7 +4357,7 @@ private fun ProfileScreen(arabic: Boolean) {
                         }
                     }
                 },
-                enabled = !referralBusy && referralInput.length == 12,
+                enabled = !referralBusy && referralInput.length == 20,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(label("تفعيل كود الدعوة", "Redeem invite code", arabic)) }
             if (referralBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
