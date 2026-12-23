@@ -3,6 +3,7 @@ package com.mozakra.app
 import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
+import com.mozakra.app.ui.glass.material.GlassRole
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
 import com.mozakra.app.ui.motion.MotionTokens
@@ -578,7 +579,10 @@ private fun MozakraApp() {
                             .layerBackdrop(pageBackdrop)
                     ) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
-                            GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            GlassPanel(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                materialRole = GlassRole.Header
+                            ) {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
@@ -938,9 +942,10 @@ private fun AmbientBackdrop() {
 @Composable
 private fun GlassPanel(
     modifier: Modifier = Modifier,
+    materialRole: GlassRole = GlassRole.Pill,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    LiquidGlassSurface(modifier = modifier, content = content)
+    LiquidGlassSurface(modifier = modifier, materialRole = materialRole, content = content)
 }
 
 @Composable
