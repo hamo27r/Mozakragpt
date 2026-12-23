@@ -2699,6 +2699,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
 @Composable
 private fun GroupsScreen(arabic: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("study_community", Context.MODE_PRIVATE) }
     val todayEpochDay = java.time.LocalDate.now().toEpochDay()
     var challengeStartDay by remember {
@@ -2713,21 +2714,145 @@ private fun GroupsScreen(arabic: Boolean) {
             ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
     }
     val completedDays = StudyActivityTracker.completedChallengeDays(challengeStartDay, activityDays)
-    val groups = listOf(
-        label("مجموعة Anatomy", "Anatomy study group", arabic),
-        label("مجموعة Foundation", "Foundation study group", arabic)
-    )
+    var groupName by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf("") }
+    var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
+    var groupError by remember { mutableStateOf<String?>(null) }
+    var inviteToShare by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun refreshGroups() {
+        if (busy) return
+        busy = true
+        groupError = null
+        scope.launch {
+            runCatching { StudyGroupClient.list(context) }
+                .onSuccess { myGroups = it }
+                .onFailure { groupError = it.localizedMessage ?: "Could not load your study groups." }
+            busy = false
+        }
+    }
+
     ScreenColumn {
         Text(label("مجتمع المذاكرة", "Study community", arabic),
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Groups, null, tint = Mint, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
-            Text(label("ذاكروا مع بعض", "Learn together", arabic),
+            Text(label("مجموعات مذاكرة خاصة بدعوة", "Private invite-only study groups", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Text(label("المشاركة والدعوات تعمل من خلال تطبيقات المشاركة على جهازك. المجموعات المتزامنة ولوحة المتصدرين تحتاج خدمة حسابات وخادمًا، ولم يتم تفعيلهما بعد.",
-                "Invites can be shared through apps on your device. Live groups and leaderboards require an account service and backend, which are not enabled yet.", arabic),
+            Text(label("أنشئ مجموعة وشارك رمز الدعوة مع زملائك، أو انضم لمجموعة باستخدام رمز وصل إليك.",
+                "Create a group and share its invite code with classmates, or join a group using a code you received.", arabic),
                 color = Muted, fontSize = 13.sp)
+            OutlinedTextField(
+                value = groupName, onValueChange = { groupName = it.take(60) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label("اسم المجموعة", "Group name", arabic)) },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    if (!busy) {
+                        busy = true; groupError = null; inviteToShare = null
+                        scope.launch {
+                            runCatching { StudyGroupClient.create(context, groupName) }
+                                .onSuccess { created ->
+                                    groupName = ""
+                                    inviteToShare = created.inviteCode
+                                    myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
+                                }
+                                .onFailure { groupError = it.localizedMessage ?: "Could not create the group." }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = groupName.trim().length >= 3 && !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Add, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إنشاء مجموعة", "Create group", arabic))
+            }
+            OutlinedTextField(
+                value = inviteCode, onValueChange = { inviteCode = it.filter { c -> c.isLetterOrDigit() }.take(12).uppercase() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label("رمز الدعوة المكوّن من 12 حرفًا", "12-character invite code", arabic)) },
+                singleLine = true
+            )
+            OutlinedButton(
+                onClick = {
+                    if (!busy) {
+                        busy = true; groupError = null
+                        scope.launch {
+                            runCatching { StudyGroupClient.join(context, inviteCode) }
+                                .onSuccess {
+                                    inviteCode = ""
+                                    myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
+                                }
+                                .onFailure { groupError = it.localizedMessage ?: "Could not join the group." }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = inviteCode.length == 12 && !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.GroupAdd, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("انضمام باستخدام الرمز", "Join with invite code", arabic))
+            }
+            OutlinedButton(onClick = { refreshGroups() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("تحديث مجموعاتي", "Refresh my groups", arabic))
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            if (groupError != null) Text(groupError!!, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            if (inviteToShare != null) {
+                Text(label("رمز الدعوة: $inviteToShare", "Invite code: $inviteToShare", arabic),
+                    color = Mint, fontWeight = FontWeight.Bold)
+                Button(onClick = {
+                    val message = label("انضم لمجموعة المذاكرة على Mozakra. رمز الدعوة: $inviteToShare",
+                        "Join my Mozakra study group. Invite code: $inviteToShare", arabic)
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, label("مشاركة الدعوة", "Share invitation", arabic)))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Share, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("مشاركة رمز الدعوة", "Share invite code", arabic))
+                }
+            }
+        }
+        myGroups.forEach { group ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
+                Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    if (group.owner) StudyGroupClient.close(context, group.groupId)
+                                    else StudyGroupClient.leave(context, group.groupId)
+                                }.onSuccess { myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(emptyList()) }
+                                 .onFailure { groupError = it.localizedMessage ?: "Could not update group membership." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.ExitToApp, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (group.owner) label("إغلاق المجموعة", "Close group", arabic)
+                        else label("مغادرة المجموعة", "Leave group", arabic))
+                }
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
@@ -2789,33 +2914,6 @@ private fun GroupsScreen(arabic: Boolean) {
                 Icon(Icons.Rounded.Share, null)
                 Spacer(Modifier.width(8.dp))
                 Text(label("مشاركة تقدم التحدي", "Share challenge progress", arabic))
-            }
-        }
-        groups.forEachIndexed { index, group ->
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Groups, null, tint = if (index == 0) Ice else Violet)
-                    Spacer(Modifier.width(10.dp))
-                    Text(group, color = White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                }
-                OutlinedButton(
-                    onClick = {
-                        val message = if (arabic)
-                            "دعوة مذاكرة من Mozakra: ${group}. تواصل معي للانضمام ومشاركة الملاحظات."
-                        else
-                            "Mozakra study invitation: ${group}. Contact me to coordinate and share notes."
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, message)
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, label("إرسال دعوة", "Send invite", arabic)))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Send, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(label("مشاركة دعوة", "Share invite", arabic))
-                }
             }
         }
     }
