@@ -28,8 +28,8 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.3.0"
-        buildConfigField("String", "SUPABASE_URL", "\\"https://cojecuxesjtpvowxglrd.supabase.co\\")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\\"sb_publishable_VF_5Zeo2EUGQkqGKSgAyXw_6XBxp2Lu\\")
+        buildConfigField("String", "SUPABASE_URL", "\"https://cojecuxesjtpvowxglrd.supabase.co\")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_VF_5Zeo2EUGQkqGKSgAyXw_6XBxp2Lu\")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
