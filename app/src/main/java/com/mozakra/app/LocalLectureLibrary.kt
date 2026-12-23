@@ -154,7 +154,7 @@ internal object LocalLectureLibrary {
                     title = entry.title.trim(),
                     mimeType = entry.mimeType,
                     createdAtMillis = entry.createdAtMillis,
-                    wordCount = Regex("[\\\\p{L}\\\\p{N}]+").findAll(entry.text).count()
+                    wordCount = Regex("[\\p{L}\\p{N}]+").findAll(entry.text).count()
                 )
             }
             val index = JSONArray().apply {
