@@ -4491,12 +4491,17 @@ private fun ProfileScreen(arabic: Boolean) {
                         scope.launch {
                             runCatching {
                                 SupabaseAuthSession.signInWithEmailPassword(context, email, password)
-                                StudyProfileClient.get(context)
                             }.onSuccess {
-                                isAnonymous = it.isAnonymous
-                                displayName = it.displayName
                                 password = ""
                                 showMessage(label("تم تسجيل الدخول واستعادة الحساب.", "Signed in and restored your account.", arabic))
+                                runCatching { StudyProfileClient.get(context) }
+                                    .onSuccess {
+                                        isAnonymous = it.isAnonymous
+                                        displayName = it.displayName
+                                    }
+                                    .onFailure {
+                                        showMessage(label("تم تسجيل الدخول، لكن تعذر تحميل الملف الشخصي الآن.", "Signed in, but the profile could not be loaded yet.", arabic), true)
+                                    }
                             }.onFailure {
                                 showMessage(it.localizedMessage ?: "Sign-in failed.", true)
                             }
