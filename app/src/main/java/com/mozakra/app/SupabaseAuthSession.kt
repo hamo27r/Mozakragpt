@@ -34,12 +34,22 @@ internal object SupabaseAuthSession {
         if (saved != null && saved.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L + 60L) {
             return@withContext saved.accessToken
         }
-        if (saved != null && saved.refreshToken.isNotBlank()) {
-            val refreshed = runCatching { refresh(saved.refreshToken) }.getOrNull()
-            if (refreshed != null) {
-                store.write(refreshed)
-                return@withContext refreshed.accessToken
+        if (saved != null) {
+            if (saved.refreshToken.isBlank()) {
+                throw IllegalStateException(
+                    "تعذر تجديد جلسة الحساب المحفوظة. سجّل الدخول إلى حسابك مرة أخرى؛ لم يتم إنشاء حساب بديل حتى لا تفقد الوصول إلى بياناتك السحابية."
+                )
             }
+            val refreshed = try {
+                refresh(saved.refreshToken)
+            } catch (error: Exception) {
+                throw IllegalStateException(
+                    "انتهت جلسة الحساب أو تعذر تجديدها. تحقّق من الاتصال ثم سجّل الدخول إلى حسابك مرة أخرى. لم يتم التحويل تلقائيًا إلى حساب جديد.",
+                    error
+                )
+            }
+            store.write(refreshed)
+            return@withContext refreshed.accessToken
         }
         val created = signInAnonymously()
         store.write(created)
