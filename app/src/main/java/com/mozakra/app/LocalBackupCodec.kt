@@ -16,7 +16,7 @@ internal data class LocalBackupSnapshot(
  * API credentials and Android system preferences are deliberately excluded.
  */
 internal object LocalBackupCodec {
-    const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
+    const val MAX_BACKUP_BYTES = 25 * 1024 * 1024
     private const val FORMAT_VERSION = 2
     private const val MAX_STORES = 16
     private const val MAX_ENTRIES = 5_000
