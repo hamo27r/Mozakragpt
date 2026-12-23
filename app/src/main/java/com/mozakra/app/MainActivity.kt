@@ -4190,6 +4190,7 @@ private fun ProfileScreen(arabic: Boolean) {
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
+    var passwordResetStatus by remember { mutableStateOf<String?>(null) }
     var confirmSignIn by remember { mutableStateOf(false) }
     var referralInvite by remember { mutableStateOf<ReferralInvite?>(null) }
     var referralInput by remember { mutableStateOf("") }
@@ -4479,6 +4480,34 @@ private fun ProfileScreen(arabic: Boolean) {
                         visualTransformation = PasswordVisualTransformation(),
                         label = { Text(label("كلمة المرور", "Password", arabic)) }
                     )
+                    TextButton(
+                        enabled = !saving,
+                        onClick = {
+                            if (email.isBlank()) {
+                                passwordResetStatus = label("اكتب بريدك الإلكتروني أولًا.", "Enter your email address first.", arabic)
+                            } else {
+                                saving = true
+                                passwordResetStatus = null
+                                scope.launch {
+                                    runCatching { SupabaseAuthSession.sendPasswordResetEmail(email) }
+                                        .onSuccess {
+                                            passwordResetStatus = label(
+                                                "لو كان البريد مرتبطًا بحساب، ستصلك رسالة لإعادة تعيين كلمة المرور. افحص البريد الوارد والرسائل غير المرغوب فيها.",
+                                                "If this email is linked to an account, a password-reset message will arrive. Check your inbox and spam folder.",
+                                                arabic
+                                            )
+                                        }
+                                        .onFailure {
+                                            passwordResetStatus = it.localizedMessage ?: label("تعذر إرسال رسالة الاستعادة.", "Could not send the reset email.", arabic)
+                                        }
+                                    saving = false
+                                }
+                            }
+                        }
+                    ) { Text(label("نسيت كلمة المرور؟ إرسال رابط استعادة", "Forgot password? Send reset link", arabic)) }
+                    passwordResetStatus?.let {
+                        Text(it, color = if (it.contains("تعذر") || it.contains("Could not")) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp)
+                    }
                 }
             },
             confirmButton = {
