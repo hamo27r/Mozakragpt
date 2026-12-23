@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Apply Google Services only after the publisher supplies the real Firebase config.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Release credentials are supplied only through the local/CI environment.
 // Never commit a keystore or passwords to the repository.
 val releaseStoreFile = providers.environmentVariable("MOZAKRA_RELEASE_STORE_FILE").orNull
