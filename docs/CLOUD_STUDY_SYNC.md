@@ -30,10 +30,19 @@ access token.
 - `{"action":"pull"}` returns the snapshot or `found: false`.
 - `{"action":"delete"}` deletes the cloud snapshot only.
 
-## Current account limitation
+## Account continuity and cross-device recovery
 
-The Android client currently creates an encrypted anonymous Supabase session
-and stores its refresh token using Android Keystore. This makes the cloud
-snapshot private to that session on that installation. Permanent email/social
-account linking and cross-device recovery are not part of this increment and
-must be implemented before advertising cross-device sync.
+- First launch creates an anonymous Supabase session. Until it is linked, that
+  guest identity is effectively tied to the installation because its refresh
+  token is stored in the Android Keystore.
+- The Profile screen can link the current guest identity to an email and
+  password through Supabase Auth `PUT /auth/v1/user`. This preserves the same
+  user ID, so the existing private profile and cloud snapshot remain attached
+  to the account.
+- On another device, sign in with the same email and password. The Android
+  client stores the returned refresh token in its Keystore-backed encrypted
+  session store; subsequent cloud-sync requests are scoped to that same user.
+- Password-reset email requests use Supabase Auth `POST /auth/v1/recover`.
+- OAuth providers, explicit sign-out/account deletion, and automatic background
+  sync remain separate follow-up work. Cloud backup is currently manual and
+  limited to 5 MiB per snapshot.
