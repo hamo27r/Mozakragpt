@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const authorization = req.headers.get("Authorization") ?? "";
-  const token = authorization.replace(/^Bearer\\s+/i, "").trim();
+  const token = authorization.replace(/^Bearer\s+/i, "").trim();
   if (!token || token === authorization) return json(401, { error: "Sign in to use cloud sync." });
 
   const authClient = createClient(supabaseUrl, anonKey, {
