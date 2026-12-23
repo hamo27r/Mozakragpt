@@ -51,7 +51,7 @@ Successful response:
 }
 ```
 
-The Android client migration from the existing Firebase-only AI client is a separate integration step. Do not treat the deployed function alone as proof that the current APK is connected to Supabase.
+The Android study-assistant client now obtains a Supabase anonymous Auth session, encrypts the session tokens with an Android Keystore AES-GCM key, refreshes expired sessions, and calls this Edge Function. The Android project contains only the Supabase publishable key; the OpenAI and service-role credentials remain server-side. This source change still requires a successful Android CI build and a real-device end-to-end test before the APK can be described as connected.
 
 ## Database rate limiter
 
@@ -63,6 +63,6 @@ Migration `20261223150000_add_atomic_ai_request_limiter.sql` creates `public.con
 - Verify unauthenticated calls are rejected.
 - Verify invalid tasks and oversized inputs are rejected.
 - Verify the per-user daily limit and cooldown.
-- Complete the Android Supabase Auth + Edge Function client migration.
+- Enable Anonymous Sign-Ins in Supabase Auth for guest sessions (required by the current Android client).
 - Run Android unit tests, lint, and debug/release builds in GitHub Actions.
 - Test the end-to-end flow on a real device before claiming AI is available to students.
