@@ -148,3 +148,39 @@ class SpacedRepetitionTest {
         }
     }
 }
+
+
+class SpeechChunkingTest {
+    @Test
+    fun splitsLongLectureIntoBoundedChunksWithoutLosingText() {
+        val source = (1..40).joinToString(" ") { "Sentence number $it explains an important concept." }
+        val chunks = splitTextForSpeech(source, maxChars = 80)
+        assertTrue(chunks.isNotEmpty())
+        assertTrue(chunks.all { it.length <= 80 })
+        assertEquals(
+            source.replace(Regex("\\s+"), " "),
+            chunks.joinToString(" ").replace(Regex("\\s+"), " ")
+        )
+    }
+
+    @Test
+    fun keepsArabicSentenceBoundariesAndParagraphs() {
+        val chunks = splitTextForSpeech("الأسموزية انتقال الماء. الضغط الأسموزي مهم.\\nالترشيح عملية مختلفة.", 100)
+        assertEquals(3, chunks.size)
+        assertTrue(chunks[0].startsWith("الأسموزية"))
+    }
+
+    @Test
+    fun hardSplitsAnUnusuallyLongToken() {
+        val chunks = splitTextForSpeech("x".repeat(101), maxChars = 25)
+        assertEquals(listOf(25, 25, 25, 25, 1), chunks.map { it.length })
+    }
+
+    @Test
+    fun returnsNoChunksForBlankTextAndRejectsInvalidLimit() {
+        assertTrue(splitTextForSpeech("  ").isEmpty())
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            splitTextForSpeech("text", 0)
+        }
+    }
+}
