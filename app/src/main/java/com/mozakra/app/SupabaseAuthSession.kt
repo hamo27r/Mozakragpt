@@ -100,6 +100,43 @@ internal object SupabaseAuthSession {
         request("/auth/v1/recover", JSONObject().put("email", cleanEmail))
     }
 
+    suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {
+        val store = SecureSupabaseSessionStore(context.applicationContext)
+        val saved = store.read()
+        var revokeFailure: Throwable? = null
+        try {
+            if (saved != null && saved.accessToken.isNotBlank()) {
+                val connection = (URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/auth/v1/logout")
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer ${saved.accessToken}")
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    val status = connection.responseCode
+                    if (status !in 200..299) {
+                        revokeFailure = IllegalStateException("Supabase could not revoke the current session (HTTP $status).")
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        } catch (error: Throwable) {
+            revokeFailure = error
+        } finally {
+            store.clear()
+        }
+        revokeFailure?.let {
+            throw IllegalStateException(
+                "Signed out on this device, but the remote session could not be revoked. Check your connection.",
+                it
+            )
+        }
+    }
+
     suspend fun signInWithEmailPassword(
         context: Context,
         email: String,
@@ -192,6 +229,11 @@ private class SecureSupabaseSessionStore(context: Context) {
     }.getOrElse {
         preferences.edit().remove("encrypted_session").apply()
         null
+    }
+
+    @Synchronized
+    fun clear() {
+        preferences.edit().remove("encrypted_session").apply()
     }
 
     @Synchronized
