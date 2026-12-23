@@ -45,8 +45,8 @@ function buildInstructions(input: StudyAssistantInput): string {
   const language = input.language === "ar" ? "Arabic" : "English";
   const taskInstruction = {
     tutor: "Answer the student's question clearly, step by step, at an introductory university level.",
-    summary: "Create a structured, comprehensive study summary. Preserve key definitions, mechanisms, comparisons, and exceptions.",
-    questions: "Create exactly five multiple-choice questions with four options each, the correct answer, and a concise explanation."
+    summary: "Create a comprehensive, structured study guide. Preserve all key information from the supplied source: definitions, classifications, mechanisms, step-by-step processes, equations, examples, comparisons, exceptions, and exam-relevant details. Organize with clear headings and concise bullets. Do not invent missing content; identify any gaps in the source.",
+    questions: "Create exactly five exam-style multiple-choice questions with four options each, a single correct answer, a concise explanation, and relevant source page references. Mix recall and understanding/application questions while staying strictly within the source."
   }[input.task];
 
   return [
