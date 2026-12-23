@@ -2358,7 +2358,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
                 }
             }
         }
-        Text(label("ملاحظة: ارفع المحاضرة أولًا لاستخدام إجابات المعلم الذكي والملخص والأسئلة. الخدمات السحابية تحتاج إعداد Firebase؛ وتظل أدوات المذاكرة المحلية متاحة.", "Import a lecture first to use AI answers, summaries and exam questions. Cloud services require Firebase setup; offline study tools remain available.", arabic),
+        Text(label("ارفع محاضرة أولًا لاستخدام إجابات المعلم الذكي والملخص والأسئلة. خدمات الذكاء الاصطناعي والمزامنة السحابية تعمل عبر Supabase عند توافر اتصال وحساب صالح؛ وتظل أدوات المذاكرة المحلية متاحة دون اتصال.", "Import a lecture first to use AI answers, summaries and exam questions. AI and cloud sync use Supabase when a valid session and network connection are available; local study tools remain available offline.", arabic),
             color = Muted, fontSize = 12.sp)
     }
 }
