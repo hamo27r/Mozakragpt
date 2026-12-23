@@ -105,14 +105,14 @@ internal object LocalBackupCodec {
             .put("lectureLibrary", encodedLibrary)
         val result = root.toString(2)
         require(result.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
-            "Backup is larger than the 5 MB safety limit."
+            "Backup is larger than the 25 MB safety limit."
         }
         return result
     }
 
     fun decode(json: String): LocalBackupSnapshot {
         require(json.toByteArray(Charsets.UTF_8).size in 2..MAX_BACKUP_BYTES) {
-            "Backup file is empty or larger than 5 MB."
+            "Backup file is empty or larger than 25 MB."
         }
         val root = JSONObject(json)
         require(root.optString("format") == "mozakra-local-backup") {
