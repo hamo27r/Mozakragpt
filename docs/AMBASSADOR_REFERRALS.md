@@ -6,7 +6,7 @@ Mozakra supports a simple referral flow for authenticated users.
 
 - In Profile, a user can create an invite code and share it through Android's share sheet.
 - The invite owner sees the count of successfully redeemed referrals.
-- A new user can enter a friend's 12-character hexadecimal code.
+- A new user can enter a friend's 20-character hexadecimal code.
 - Each account can redeem one invite only.
 - Self-referrals and invalid/inactive codes are rejected.
 
