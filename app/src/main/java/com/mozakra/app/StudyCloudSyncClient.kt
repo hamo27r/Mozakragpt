@@ -71,6 +71,9 @@ internal object StudyCloudSyncClient {
                 check(editor.commit()) { "Could not restore local preferences." }
             }
             snapshot.lectureLibrary?.let { LocalLectureLibrary.restoreFromBackup(context, it) }
+            val reminderPrefs = context.getSharedPreferences(StudyReminderAlarm.PREFS, Context.MODE_PRIVATE)
+            if (reminderPrefs.getBoolean("enabled", false)) StudyReminderAlarm.scheduleNext(context)
+            else StudyReminderAlarm.cancel(context)
         } catch (error: Throwable) {
             previousStores.forEach { (name, values) ->
                 val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
