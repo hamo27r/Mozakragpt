@@ -66,3 +66,8 @@ Migration `20261223150000_add_atomic_ai_request_limiter.sql` creates `public.con
 - Enable Anonymous Sign-Ins in Supabase Auth for guest sessions (required by the current Android client).
 - Run Android unit tests, lint, and debug/release builds in GitHub Actions.
 - Test the end-to-end flow on a real device before claiming AI is available to students.
+
+
+## Supabase study groups
+
+The `study-groups` Edge Function is deployed with JWT verification enabled. Android uses the same encrypted Supabase Auth session as the AI client. Supported actions are create, join by invite code, list, leave, and owner-only close. Invite codes are generated on the server; only SHA-256 hashes are stored. Database operations are performed through transactional SECURITY DEFINER RPCs available only to `service_role`, and group membership limits/capacity are checked server-side. The Android client migration and SQL migration are in the separate study-groups pull request and require Android CI plus a real-device test before release.
