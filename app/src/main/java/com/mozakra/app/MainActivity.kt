@@ -390,6 +390,7 @@ private fun MozakraApp() {
     var pdfSummary by remember { mutableStateOf("") }
     var pdfQuestions by remember { mutableStateOf("") }
     var pdfExamAnalysis by remember { mutableStateOf("") }
+    var pdfAudioLesson by remember { mutableStateOf("") }
     var pdfAiBusy by remember { mutableStateOf(false) }
     var pdfAiError by remember { mutableStateOf<String?>(null) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
@@ -831,7 +832,7 @@ private fun MozakraApp() {
                                     }
                                 },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
-                                pdfSummary, pdfQuestions, pdfExamAnalysis, pdfAiBusy, pdfAiError,
+                                pdfSummary, pdfQuestions, pdfExamAnalysis, pdfAudioLesson, pdfAiBusy, pdfAiError,
                                 {
                                     if (!pdfAiBusy) {
                                         pdfAiBusy = true
@@ -876,6 +877,22 @@ private fun MozakraApp() {
                                                 ).answer
                                             }.onSuccess { pdfExamAnalysis = it }
                                              .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.AUDIO_LESSON, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfAudioLesson = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI audio lesson is unavailable." }
                                             pdfAiBusy = false
                                         }
                                     }
@@ -1820,8 +1837,8 @@ private fun PlannerScreen(
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
-                         pdfSummary: String, pdfQuestions: String, pdfExamAnalysis: String, aiBusy: Boolean, aiError: String?,
-                         onSummarize: () -> Unit, onGenerateQuestions: () -> Unit, onAnalyzeExam: () -> Unit,
+                         pdfSummary: String, pdfQuestions: String, pdfExamAnalysis: String, pdfAudioLesson: String, aiBusy: Boolean, aiError: String?,
+                         onSummarize: () -> Unit, onGenerateQuestions: () -> Unit, onAnalyzeExam: () -> Unit, onGenerateAudioLesson: () -> Unit,
                          onPickImage: () -> Unit, onPickText: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
@@ -1940,6 +1957,15 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                 Spacer(Modifier.width(8.dp))
                 Text(label("حلل نمط الامتحان ومستوى الصعوبة", "Analyze past-exam style and difficulty", arabic))
             }
+            OutlinedButton(
+                onClick = onGenerateAudioLesson,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Headphones, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("حوّل المحاضرة إلى درس صوتي", "Create an audio lesson", arabic))
+            }
             if (aiBusy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
                 Text(label("الذكاء الاصطناعي بيجهز النتيجة...", "AI is preparing your result...", arabic), color = Muted, fontSize = 12.sp)
@@ -1958,6 +1984,47 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                 GlassPanel(Modifier.fillMaxWidth()) {
                     Text(label("أسئلة امتحان من مصدرك", "Source-grounded exam questions", arabic), color = Aqua, fontWeight = FontWeight.Bold)
                     Text(pdfQuestions, color = White, fontSize = 13.sp)
+                }
+            }
+            if (pdfAudioLesson.isNotBlank()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("الدرس الصوتي", "Audio lesson", arabic), color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfAudioLesson, color = White, fontSize = 13.sp)
+                    Button(
+                        onClick = {
+                            val languageResult = textToSpeech.setLanguage(if (arabic) Locale("ar") else Locale.US)
+                            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                textToSpeech.language = Locale.getDefault()
+                            }
+                            splitTextForSpeech(pdfAudioLesson).forEachIndexed { index, chunk ->
+                                textToSpeech.speak(
+                                    chunk,
+                                    if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                                    null,
+                                    "mozakra-audio-lesson-$index"
+                                )
+                            }
+                        },
+                        enabled = ttsReady,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label("استمع للدرس", "Play audio lesson", arabic))
+                    }
+                    OutlinedButton(
+                        onClick = { textToSpeech.stop() },
+                        enabled = ttsReady,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.StopCircle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label("إيقاف الدرس", "Stop lesson", arabic))
+                    }
+                    Text(label("النص الصوتي مولّد من المحاضرة، والصوت يُقرأ بمحرك النطق الموجود على جهازك.",
+                        "The lesson script is generated from your lecture and spoken by your device's text-to-speech engine.", arabic),
+                        color = Muted, fontSize = 11.sp)
                 }
             }
             if (pdfSummary.isNotBlank()) {
