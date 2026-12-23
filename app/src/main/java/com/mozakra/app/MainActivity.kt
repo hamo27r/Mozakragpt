@@ -2151,8 +2151,16 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text("Mozakra Intelligence", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("مركز مساعدك الدراسي: اختار المهمة المناسبة، وهيفتح لك الأداة المتاحة حاليًا.", "Your study hub: choose a task to open the available study tool.", arabic),
+            Text(label("المعلم الذكي يشرح محاضرتك ويجيب عن أسئلتك اعتمادًا على المصدر، ويجهز ملخصًا وأسئلة امتحان مع أرقام الصفحات.", "Ask the AI tutor about an imported lecture, generate a source-grounded summary, or create exam questions with page references.", arabic),
                 color = Muted, fontSize = 13.sp)
+        }
+        Button(
+            onClick = { onNavigate("pdf") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("ابدأ المعلم الذكي", "Open AI tutor", arabic))
         }
         val tools = listOf(
             Triple(label("اسأل عن محاضرتك", "Ask your lecture", arabic), Icons.Rounded.Psychology, "pdf"),
@@ -2174,7 +2182,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
                 }
             }
         }
-        Text(label("تنبيه: الأدوات تفتح وظائف التطبيق الحالية. توليد الشرح والملخصات بالذكاء الاصطناعي ومزامنة الحساب لم يتم توصيلهما بعد.", "These shortcuts open existing app tools. AI-generated explanations, summaries and account sync are not connected yet.", arabic),
+        Text(label("ملاحظة: ارفع المحاضرة أولًا لاستخدام إجابات المعلم الذكي والملخص والأسئلة. الخدمات السحابية تحتاج إعداد Firebase؛ وتظل أدوات المذاكرة المحلية متاحة.", "Import a lecture first to use AI answers, summaries and exam questions. Cloud services require Firebase setup; offline study tools remain available.", arabic),
             color = Muted, fontSize = 12.sp)
     }
 }
