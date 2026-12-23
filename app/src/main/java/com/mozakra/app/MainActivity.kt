@@ -3074,7 +3074,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
                 val stores = LocalBackupCodec.allowedStores.associateWith { name ->
                     context.getSharedPreferences(name, Context.MODE_PRIVATE).all
                 }
-                LocalBackupCodec.encode(stores)
+                LocalBackupCodec.encode(stores, LocalLectureLibrary.exportForBackup(context))
             }.mapCatching { json ->
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                     it.write(json)
@@ -3147,8 +3147,8 @@ private fun LocalBackupSettings(arabic: Boolean) {
                 Text(label("نسخة احتياطية لبياناتك", "Local data backup", arabic),
                     color = White, fontWeight = FontWeight.Bold)
                 Text(label(
-                    "احفظ الملاحظات والبطاقات والخطة والتقدم والإعدادات الدراسية في ملف واحد.",
-                    "Save notes, flashcards, planner tasks, progress and academic settings in one file.",
+                    "احفظ المحاضرات المستخرجة والملاحظات والبطاقات والخطة والتقدم والإعدادات في ملف واحد.",
+                    "Save extracted lecture text, notes, flashcards, planner tasks, progress and academic settings in one file.",
                     arabic
                 ), color = Muted, fontSize = 12.sp)
             }
@@ -3172,8 +3172,8 @@ private fun LocalBackupSettings(arabic: Boolean) {
             }
         }
         Text(label(
-            "الاستعادة تستبدل البيانات المحلية المشمولة في النسخة الحالية. لن تتغير ملفاتك خارج التطبيق.",
-            "Restore replaces the included local app data. Files outside the app are not changed.",
+            "النسخة تشمل نصوص المحاضرات المستخرجة، ولا تشمل ملفات PDF الأصلية. الاستعادة تستبدل البيانات المحلية المشمولة.",
+            "The backup includes extracted lecture text, not original PDF files. Restore replaces the included local app data.",
             arabic
         ), color = Muted, fontSize = 11.sp)
         backupError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
@@ -3185,8 +3185,8 @@ private fun LocalBackupSettings(arabic: Boolean) {
             title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore", arabic)) },
             text = {
                 Text(label(
-                    "الملف يحتوي على ${backup.entryCount} عنصرًا في ${backup.stores.size} أقسام. استعادة النسخة ستحل محل البيانات المحلية الحالية في هذه الأقسام. هل تريد المتابعة؟",
-                    "This file contains ${backup.entryCount} entries across ${backup.stores.size} sections. Restoring replaces the current local data in those sections. Continue?",
+                    "الملف يحتوي على ${backup.entryCount} عنصرًا و${backup.lectureLibrary?.size ?: 0} محاضرة محفوظة. استعادة النسخة ستحل محل البيانات المحلية الحالية المشمولة. هل تريد المتابعة؟",
+                    "This file contains ${backup.entryCount} entries and ${backup.lectureLibrary?.size ?: 0} saved lectures. Restoring replaces the included local app data. Continue?",
                     arabic
                 ))
             },
@@ -3195,9 +3195,18 @@ private fun LocalBackupSettings(arabic: Boolean) {
                     val previous = backup.stores.keys.associateWith { name ->
                         context.getSharedPreferences(name, Context.MODE_PRIVATE).all
                     }
-                    val restored = runCatching { applyStores(backup.stores) }.getOrDefault(false)
+                    val previousLibrary = if (backup.lectureLibrary != null)
+                        LocalLectureLibrary.exportForBackup(context) else null
+                    val restored = runCatching {
+                        if (!applyStores(backup.stores)) throw IllegalStateException("Could not restore app preferences.")
+                        backup.lectureLibrary?.let { LocalLectureLibrary.restoreFromBackup(context, it) }
+                        true
+                    }.getOrDefault(false)
                     if (!restored) {
                         applyStores(previous)
+                        previousLibrary?.let { oldLibrary ->
+                            runCatching { LocalLectureLibrary.restoreFromBackup(context, oldLibrary) }
+                        }
                         backupError = label(
                             "فشلت الاستعادة؛ تمت محاولة إعادة البيانات السابقة.",
                             "Restore failed; the previous data was rolled back where possible.",
