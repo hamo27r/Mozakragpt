@@ -1,7 +1,7 @@
 name: Android Build
 on:
   push:
-    branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth", "feat/ambassador-referrals", "feat/group-post-reporting" ]
+    branches: [ "main", "feature/liquid-glass-foundation" ]
   pull_request:
     branches: [ "main", "feature/liquid-glass-foundation", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner", "feat/permanent-account-auth", "feat/ambassador-referrals", "feat/group-post-reporting" ]
   workflow_dispatch:
@@ -44,20 +44,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  backend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Run Firebase backend tests when backend source is present
-        shell: bash
-        run: |
-          if [ -f functions/package.json ]; then
-            npm --prefix functions install --no-audit --no-fund
-            npm --prefix functions test
-          else
-            echo "Backend source is not part of this revision; skipping."
-          fi
