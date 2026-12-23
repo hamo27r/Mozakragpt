@@ -58,4 +58,13 @@ class StudyDocumentImporterTest {
         ))
         assertEquals("Valid text", StudyDocumentImporter.extractOfficeArchive(bytes, false))
     }
+
+
+    @Test
+    fun rejectsOversizedExpandedUnrelatedArchiveEntries() {
+        val bytes = archive(listOf("word/media/image.bin" to "x".repeat(12 * 1024 * 1024 + 1)))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            StudyDocumentImporter.extractOfficeArchive(bytes, isPowerPoint = false)
+        }
+    }
 }
