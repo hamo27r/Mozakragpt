@@ -165,7 +165,7 @@ class SpeechChunkingTest {
 
     @Test
     fun keepsArabicSentenceBoundariesAndParagraphs() {
-        val chunks = splitTextForSpeech("الأسموزية انتقال الماء. الضغط الأسموزي مهم.\\nالترشيح عملية مختلفة.", 100)
+        val chunks = splitTextForSpeech("الأسموزية انتقال الماء. الضغط الأسموزي مهم.\nالترشيح عملية مختلفة.", 100)
         assertEquals(3, chunks.size)
         assertTrue(chunks[0].startsWith("الأسموزية"))
     }
