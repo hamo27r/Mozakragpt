@@ -6,7 +6,7 @@ on:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
   push:
-    branches: [ "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile" ]
+    branches: [ "feat/supabase-ai-backend", "feat/supabase-study-groups", "feat/cloud-study-sync", "feat/community-groups", "feat/user-profile", "feat/ai-study-planner" ]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
