@@ -3933,7 +3933,7 @@ private fun ProfileScreen(arabic: Boolean) {
                 )
                 OutlinedTextField(
                     value = referralCode,
-                    onValueChange = { referralCode = it.filter(Char::isLetterOrDigit).take(10).uppercase() },
+                    onValueChange = { referralCode = it.filter { char -> char.uppercaseChar() in 'A'..'F' || char in '0'..'9' }.take(10).uppercase() },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(label("رمز دعوة سفير (اختياري)", "Ambassador invite code (optional)", arabic)) },
                     singleLine = true
