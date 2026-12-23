@@ -22,6 +22,21 @@ class LocalBackupCodecTest {
     }
 
     @Test
+    fun roundTripsDailyReminderPreferences() {
+        val encoded = LocalBackupCodec.encode(
+            mapOf("study_reminders" to mapOf(
+                "enabled" to true,
+                "hour" to 20,
+                "minute" to 15
+            ))
+        )
+        val restored = LocalBackupCodec.decode(encoded).stores.getValue("study_reminders")
+        assertEquals(true, restored["enabled"])
+        assertEquals(20, restored["hour"])
+        assertEquals(15, restored["minute"])
+    }
+
+    @Test
     fun oldVersionOneBackupsDoNotEraseCurrentLectureLibrary() {
         val legacy = """{
           "format":"mozakra-local-backup",
