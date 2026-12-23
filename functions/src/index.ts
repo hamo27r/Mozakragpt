@@ -58,7 +58,8 @@ function buildInstructions(input: StudyAssistantInput): string {
     "If the source does not support an answer, say clearly that the provided material does not contain enough information.",
     "Do not claim to have read pages or files that are not included in the supplied source.",
     "Keep the tone educational, respectful, and suitable for a school or university student."
-  ].join("\n");
+  ].join("
+");
 }
 
 export const studyAssistant = onCall<StudyAssistantInput>(
@@ -98,7 +99,9 @@ export const studyAssistant = onCall<StudyAssistantInput>(
           input.sourceText,
           "</lecture_source>",
           input.question ? `STUDENT QUESTION: ${input.question}` : "TASK: Process the lecture source as requested."
-        ].join("\n\n"),
+        ].join("
+
+"),
         max_output_tokens: input.task === "summary" ? 1800 : 1400,
         store: false
       });
@@ -125,4 +128,5 @@ export {
 } from "./groups.js";
 
 export { recordGroupActivity, getGroupLeaderboard } from "./group-progress.js";
-\nexport { saveStudyData, loadStudyData } from "./study-sync.js";\n
+
+export { saveStudyData, loadStudyData } from "./study-sync.js";
