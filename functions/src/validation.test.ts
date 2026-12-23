@@ -29,6 +29,6 @@ test("rejects unsupported tasks and oversized input", () => {
     task: "translate", language: "en", sourceText
   }));
   assert.throws(() => validateStudyAssistantInput({
-    task: "summary", language: "en", sourceText: "x".repeat(30_001)
+    task: "summary", language: "en", sourceText: "x".repeat(50_001)
   }));
 });
