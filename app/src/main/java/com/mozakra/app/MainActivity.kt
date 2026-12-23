@@ -4161,7 +4161,7 @@ private fun ProfileScreen(arabic: Boolean) {
                                     .onSuccess {
                                         displayName = it.displayName
                                         isAnonymous = it.isAnonymous
-                                        showMessage(label("تم حفظ اسمك.", "Your profile name was saved."))
+                                        showMessage(label("تم حفظ اسمك.", "Your profile name was saved.", arabic))
                                     }
                                     .onFailure {
                                         showMessage(it.localizedMessage ?: "Could not save profile.", true)
@@ -4318,14 +4318,14 @@ private fun ProfileScreen(arabic: Boolean) {
                                 isAnonymous = it.isAnonymous
                                 displayName = it.displayName
                                 password = ""
-                                showMessage(label("تم تسجيل الدخول واستعادة الحساب.", "Signed in and restored your account."))
+                                showMessage(label("تم تسجيل الدخول واستعادة الحساب.", "Signed in and restored your account.", arabic))
                             }.onFailure {
                                 showMessage(it.localizedMessage ?: "Sign-in failed.", true)
                             }
                             saving = false
                         }
                     }
-                ) { Text(label("دخول", "Sign in")) }
+                ) { Text(label("دخول", "Sign in", arabic)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmSignIn = false }) {
