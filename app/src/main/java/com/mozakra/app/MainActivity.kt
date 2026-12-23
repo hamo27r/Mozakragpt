@@ -28,6 +28,7 @@ import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import android.net.Uri
@@ -338,6 +339,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MozakraApp() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var route by remember { mutableStateOf("home") }
     val appSettingsPrefs = remember { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) }
     var arabic by remember { mutableStateOf(appSettingsPrefs.getBoolean("arabic", true)) }
@@ -386,6 +388,9 @@ private fun MozakraApp() {
     var chatSent by remember { mutableStateOf(false) }
     var pdfAnswer by remember { mutableStateOf("") }
     var pdfSummary by remember { mutableStateOf("") }
+    var pdfQuestions by remember { mutableStateOf("") }
+    var pdfAiBusy by remember { mutableStateOf(false) }
+    var pdfAiError by remember { mutableStateOf<String?>(null) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
     var pdfText by remember { mutableStateOf("") }
     var pdfLoading by remember { mutableStateOf(false) }
@@ -803,12 +808,59 @@ private fun MozakraApp() {
                             )
                             "pdf" -> AskPdfScreen(
                                 arabic, chatText,
-                                { chatText = it; chatSent = false; pdfAnswer = "" },
+                                { chatText = it; chatSent = false; pdfAnswer = ""; pdfAiError = null },
                                 chatSent,
-                                { recordStudyActivity(context); pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
+                                {
+                                    if (!pdfAiBusy) {
+                                        recordStudyActivity(context)
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.TUTOR, pdfText,
+                                                    if (arabic) "ar" else "en", chatText
+                                                ).answer
+                                            }.onSuccess { answer -> pdfAnswer = answer; chatSent = true }
+                                             .onFailure { error -> pdfAiError = error.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
-                                pdfSummary,
-                                { pdfSummary = buildLocalPdfSummary(pdfText) },
+                                pdfSummary, pdfQuestions, pdfAiBusy, pdfAiError,
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.SUMMARY, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfSummary = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.QUESTIONS, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfQuestions = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
                                 { imagePicker.launch(arrayOf("image/*")) },
                                 { textPicker.launch(arrayOf("text/plain", "text/markdown", "text/*", "text/html", "text/rtf", "application/rtf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv")) }
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
@@ -1749,7 +1801,8 @@ private fun PlannerScreen(
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
-                         pdfSummary: String, onSummarize: () -> Unit,
+                         pdfSummary: String, pdfQuestions: String, aiBusy: Boolean, aiError: String?,
+                         onSummarize: () -> Unit, onGenerateQuestions: () -> Unit,
                          onPickImage: () -> Unit, onPickText: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
@@ -1767,7 +1820,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text(label("اسأل محاضرتك", "Ask your lecture", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("ارفع ملف PDF أو صورة من ملاحظاتك. استخراج النص يدعم OCR عربي وإنجليزي؛ تنزيل نموذج العربية يحتاج اتصالًا بالإنترنت أول مرة. إجابات الذكاء الاصطناعي ما زالت ضمن التطوير.", "Upload a PDF or an image of your notes. Text extraction supports Arabic and English OCR; the Arabic model needs internet access for its first download. AI answers are still under development.", arabic),
+            Text(label("ارفع محاضرتك واسأل عنها، أو أنشئ ملخصًا وأسئلة اختيار من متعدد مع الاستناد إلى النص وأرقام الصفحات.", "Upload a lecture to ask questions, create a structured summary, or generate multiple-choice questions grounded in its text and page markers.", arabic),
                 color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = onPickPdf, modifier = Modifier.fillMaxWidth()) {
@@ -1811,17 +1864,39 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             }
             OutlinedButton(
                 onClick = onSummarize,
-                enabled = pdfText.isNotBlank() && !pdfLoading,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Rounded.AutoAwesome, null)
                 Spacer(Modifier.width(8.dp))
-                Text(label("إنشاء ملخص أولي من الملف", "Create a quick local summary", arabic))
+                Text(label("إنشاء ملخص ذكي من المحاضرة", "Generate AI study summary", arabic))
+            }
+            OutlinedButton(
+                onClick = onGenerateQuestions,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Quiz, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إنشاء 5 أسئلة امتحان من المحاضرة", "Generate 5 exam questions", arabic))
+            }
+            if (aiBusy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+                Text(label("الذكاء الاصطناعي بيجهز النتيجة...", "AI is preparing your result...", arabic), color = Muted, fontSize = 12.sp)
+            }
+            if (aiError != null) {
+                Text(aiError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+            if (pdfQuestions.isNotBlank()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("أسئلة امتحان من مصدرك", "Source-grounded exam questions", arabic), color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfQuestions, color = White, fontSize = 13.sp)
+                }
             }
             if (pdfSummary.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 GlassPanel(Modifier.fillMaxWidth()) {
-                    Text(label("ملخص أولي من محتوى الملف", "Quick summary from document text", arabic),
+                    Text(label("ملخص ذكي من المحاضرة", "AI study summary", arabic),
                         color = Aqua, fontWeight = FontWeight.Bold)
                     Text(pdfSummary, color = White, fontSize = 13.sp)
                     Button(
@@ -1840,9 +1915,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                         Spacer(Modifier.width(8.dp))
                         Text(label("استمع للملخص", "Listen to summary", arabic))
                     }
-                    Text(label("الصوت يستخدم محرك تحويل النص إلى كلام الموجود على جهازك.", "Audio uses the text-to-speech engine available on your device.", arabic),
-                        color = Muted, fontSize = 11.sp)
-                    Text(label("ملخص آلي محلي يعتمد على تكرار الكلمات والجمل، وليس تلخيصًا بالذكاء الاصطناعي.", "A local extractive summary based on sentence and term frequency, not an AI-generated summary.", arabic),
+                    Text(label("يمكنك الاستماع إلى الملخص باستخدام محرك تحويل النص إلى كلام الموجود على جهازك.", "Listen using your device text-to-speech engine.", arabic),
                         color = Muted, fontSize = 11.sp)
                 }
             }
@@ -1851,16 +1924,16 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             placeholder = { Text(label("اكتب سؤالك هنا...", "Type your question...", arabic), color = Muted) },
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
                 focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f)))
-        Button(onClick = onSend, enabled = value.isNotBlank() && pdfText.isNotBlank() && !pdfLoading, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onSend, enabled = value.isNotBlank() && pdfText.length >= 40 && !pdfLoading && !aiBusy, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Send, null)
             Spacer(Modifier.width(8.dp))
             Text(label("إرسال السؤال", "Send question", arabic))
         }
         if (sent) GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("مقاطع مرتبطة بسؤالك من الملف", "Relevant passages from your PDF", arabic),
+            Text(label("إجابة الذكاء الاصطناعي من المحاضرة", "AI answer grounded in your lecture", arabic),
                 color = Aqua, fontWeight = FontWeight.Bold)
             Text(pdfAnswer.orEmpty(), color = White, fontSize = 13.sp)
-            Text(label("دي نتائج بحث محلي بالكلمات المفتاحية، وليست إجابة من نموذج ذكاء اصطناعي.", "These are local keyword matches, not an AI-generated answer.", arabic),
+            Text(label("الإجابة مبنية على النص المرفوع، مع الإشارة إلى أرقام الصفحات المتاحة في المصدر.", "This answer is grounded in the uploaded source and uses available page markers.", arabic),
                 color = Muted, fontSize = 11.sp)
         }
     }
@@ -2632,6 +2705,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
 @Composable
 private fun GroupsScreen(arabic: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("study_community", Context.MODE_PRIVATE) }
     val todayEpochDay = java.time.LocalDate.now().toEpochDay()
     var challengeStartDay by remember {
@@ -2646,21 +2720,145 @@ private fun GroupsScreen(arabic: Boolean) {
             ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
     }
     val completedDays = StudyActivityTracker.completedChallengeDays(challengeStartDay, activityDays)
-    val groups = listOf(
-        label("مجموعة Anatomy", "Anatomy study group", arabic),
-        label("مجموعة Foundation", "Foundation study group", arabic)
-    )
+    var groupName by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf("") }
+    var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
+    var groupError by remember { mutableStateOf<String?>(null) }
+    var inviteToShare by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun refreshGroups() {
+        if (busy) return
+        busy = true
+        groupError = null
+        scope.launch {
+            runCatching { StudyGroupClient.list(context) }
+                .onSuccess { myGroups = it }
+                .onFailure { groupError = it.localizedMessage ?: "Could not load your study groups." }
+            busy = false
+        }
+    }
+
     ScreenColumn {
         Text(label("مجتمع المذاكرة", "Study community", arabic),
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Groups, null, tint = Mint, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
-            Text(label("ذاكروا مع بعض", "Learn together", arabic),
+            Text(label("مجموعات مذاكرة خاصة بدعوة", "Private invite-only study groups", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Text(label("المشاركة والدعوات تعمل من خلال تطبيقات المشاركة على جهازك. المجموعات المتزامنة ولوحة المتصدرين تحتاج خدمة حسابات وخادمًا، ولم يتم تفعيلهما بعد.",
-                "Invites can be shared through apps on your device. Live groups and leaderboards require an account service and backend, which are not enabled yet.", arabic),
+            Text(label("أنشئ مجموعة وشارك رمز الدعوة مع زملائك، أو انضم لمجموعة باستخدام رمز وصل إليك.",
+                "Create a group and share its invite code with classmates, or join a group using a code you received.", arabic),
                 color = Muted, fontSize = 13.sp)
+            OutlinedTextField(
+                value = groupName, onValueChange = { groupName = it.take(60) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label("اسم المجموعة", "Group name", arabic)) },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    if (!busy) {
+                        busy = true; groupError = null; inviteToShare = null
+                        scope.launch {
+                            runCatching { StudyGroupClient.create(context, groupName) }
+                                .onSuccess { created ->
+                                    groupName = ""
+                                    inviteToShare = created.inviteCode
+                                    myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
+                                }
+                                .onFailure { groupError = it.localizedMessage ?: "Could not create the group." }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = groupName.trim().length >= 3 && !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Add, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إنشاء مجموعة", "Create group", arabic))
+            }
+            OutlinedTextField(
+                value = inviteCode, onValueChange = { inviteCode = it.filter { c -> c.isLetterOrDigit() }.take(12).uppercase() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label("رمز الدعوة المكوّن من 12 حرفًا", "12-character invite code", arabic)) },
+                singleLine = true
+            )
+            OutlinedButton(
+                onClick = {
+                    if (!busy) {
+                        busy = true; groupError = null
+                        scope.launch {
+                            runCatching { StudyGroupClient.join(context, inviteCode) }
+                                .onSuccess {
+                                    inviteCode = ""
+                                    myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
+                                }
+                                .onFailure { groupError = it.localizedMessage ?: "Could not join the group." }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = inviteCode.length == 12 && !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.GroupAdd, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("انضمام باستخدام الرمز", "Join with invite code", arabic))
+            }
+            OutlinedButton(onClick = { refreshGroups() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("تحديث مجموعاتي", "Refresh my groups", arabic))
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            if (groupError != null) Text(groupError!!, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            if (inviteToShare != null) {
+                Text(label("رمز الدعوة: $inviteToShare", "Invite code: $inviteToShare", arabic),
+                    color = Mint, fontWeight = FontWeight.Bold)
+                Button(onClick = {
+                    val message = label("انضم لمجموعة المذاكرة على Mozakra. رمز الدعوة: $inviteToShare",
+                        "Join my Mozakra study group. Invite code: $inviteToShare", arabic)
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, label("مشاركة الدعوة", "Share invitation", arabic)))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Share, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("مشاركة رمز الدعوة", "Share invite code", arabic))
+                }
+            }
+        }
+        myGroups.forEach { group ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
+                Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    if (group.owner) StudyGroupClient.close(context, group.groupId)
+                                    else StudyGroupClient.leave(context, group.groupId)
+                                }.onSuccess { myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(emptyList()) }
+                                 .onFailure { groupError = it.localizedMessage ?: "Could not update group membership." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.ExitToApp, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (group.owner) label("إغلاق المجموعة", "Close group", arabic)
+                        else label("مغادرة المجموعة", "Leave group", arabic))
+                }
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
@@ -2722,33 +2920,6 @@ private fun GroupsScreen(arabic: Boolean) {
                 Icon(Icons.Rounded.Share, null)
                 Spacer(Modifier.width(8.dp))
                 Text(label("مشاركة تقدم التحدي", "Share challenge progress", arabic))
-            }
-        }
-        groups.forEachIndexed { index, group ->
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Groups, null, tint = if (index == 0) Ice else Violet)
-                    Spacer(Modifier.width(10.dp))
-                    Text(group, color = White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                }
-                OutlinedButton(
-                    onClick = {
-                        val message = if (arabic)
-                            "دعوة مذاكرة من Mozakra: ${group}. تواصل معي للانضمام ومشاركة الملاحظات."
-                        else
-                            "Mozakra study invitation: ${group}. Contact me to coordinate and share notes."
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, message)
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, label("إرسال دعوة", "Send invite", arabic)))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Send, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(label("مشاركة دعوة", "Share invite", arabic))
-                }
             }
         }
     }
