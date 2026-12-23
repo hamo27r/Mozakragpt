@@ -3589,6 +3589,7 @@ private fun ProfileScreen(arabic: Boolean) {
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingCloudRestore by remember { mutableStateOf<CloudStudySnapshot?>(null) }
+    var confirmDeleteCloud by remember { mutableStateOf(false) }
 
     fun runAccountAction(action: suspend () -> Unit) {
         if (busy) return
@@ -3756,8 +3757,47 @@ private fun ProfileScreen(arabic: Boolean) {
                     "Restore replaces only the sections present in the cloud backup; other local sections are left unchanged.",
                     arabic
                 ), color = Muted, fontSize = 11.sp)
+                TextButton(
+                    onClick = { confirmDeleteCloud = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(label("حذف النسخة السحابية من حسابي", "Delete my cloud backup", arabic),
+                        color = Color(0xFFFFB4AB))
+                }
             }
         }
+    }
+
+    if (confirmDeleteCloud) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteCloud = false },
+            title = { Text(label("حذف النسخة السحابية؟", "Delete cloud backup?", arabic)) },
+            text = {
+                Text(label(
+                    "سيتم حذف نسخة بيانات المذاكرة المخزنة في حسابك السحابي. لن تتأثر البيانات الموجودة على هذا الجهاز.",
+                    "This deletes the study-data backup stored in your cloud account. Data on this device will not be changed.",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteCloud = false
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            runCatching { StudySyncClient.deleteCloudData(context) }
+                                .onSuccess { message = label("تم حذف النسخة السحابية.", "Cloud backup deleted.", arabic) }
+                                .onFailure { error = it.localizedMessage ?: "Cloud deletion failed." }
+                            busy = false
+                        }
+                    }
+                }) { Text(label("حذف النسخة", "Delete backup", arabic), color = Color(0xFFFFB4AB)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteCloud = false }) { Text(label("إلغاء", "Cancel", arabic)) }
+            }
+        )
     }
 
     pendingCloudRestore?.let { snapshot ->
