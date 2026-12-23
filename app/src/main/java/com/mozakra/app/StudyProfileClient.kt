@@ -33,7 +33,7 @@ internal object StudyProfileClient {
             ?: throw IllegalStateException("Invalid profile response.")
         return StudyProfile(
             displayName = profile.optString("display_name", cleanName),
-            isAnonymous = false
+            isAnonymous = response.optBoolean("isAnonymous", true)
         )
     }
 
