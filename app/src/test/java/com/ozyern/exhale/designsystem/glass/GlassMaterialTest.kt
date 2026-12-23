@@ -158,7 +158,7 @@ class GlassMaterialTest {
         val tinted = GlassMaterial.surfaceTint(midCover, 0.5f, ExhaleGlassTokens.intensity(1f))
         assertTrue(clear.alpha < default.alpha)
         assertTrue(default.alpha < tinted.alpha)
-        assertTrue(tinted.alpha <= GlassMaterial.MaxTintAlpha + q)
+        assertTrue(tinted.alpha <= GlassMaterial.TintAlphaMax + q)
         assertTrue(listOf(clear, default, tinted).all { it.alpha.isFinite() })
     }
 
@@ -169,7 +169,7 @@ class GlassMaterialTest {
         val tinted = GlassMaterial.surfaceTint(Color.Unspecified, nearBlackPage.luminance(), ExhaleGlassTokens.intensity(1f))
         assertTrue(clear.copy(alpha = 1f).luminance() > 0.7f)
         assertTrue(default.alpha > clear.alpha)
-        assertTrue(tinted.alpha <= GlassMaterial.MaxTintAlpha + q)
+        assertTrue(tinted.alpha <= GlassMaterial.TintAlphaMax + q)
         assertTrue(tinted.copy(alpha = 1f).luminance() < default.copy(alpha = 1f).luminance())
     }
 }
