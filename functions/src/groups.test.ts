@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HttpsError } from "firebase-functions/v2/https";
-import { normalizeInviteCode, validateGroupDescription, validateGroupName } from "./groups.js";
+import { normalizeInviteCode, validateGroupDescription, validateGroupName } from "./group-validation.js";
 
 test("group name is trimmed and control characters are removed", () => {
   assert.equal(validateGroupName("  Anatomy\u0000 Group  "), "Anatomy Group");
