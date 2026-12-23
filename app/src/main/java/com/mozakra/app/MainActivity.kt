@@ -1820,8 +1820,8 @@ private fun PlannerScreen(
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
-                         pdfSummary: String, pdfQuestions: String, aiBusy: Boolean, aiError: String?,
-                         onSummarize: () -> Unit, onGenerateQuestions: () -> Unit,
+                         pdfSummary: String, pdfQuestions: String, pdfExamAnalysis: String, aiBusy: Boolean, aiError: String?,
+                         onSummarize: () -> Unit, onGenerateQuestions: () -> Unit, onAnalyzeExam: () -> Unit,
                          onPickImage: () -> Unit, onPickText: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
@@ -1931,12 +1931,28 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                 Spacer(Modifier.width(8.dp))
                 Text(label("إنشاء 5 أسئلة امتحان من المحاضرة", "Generate 5 exam questions", arabic))
             }
+            OutlinedButton(
+                onClick = onAnalyzeExam,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Analytics, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("حلل نمط الامتحان ومستوى الصعوبة", "Analyze past-exam style and difficulty", arabic))
+            }
             if (aiBusy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
                 Text(label("الذكاء الاصطناعي بيجهز النتيجة...", "AI is preparing your result...", arabic), color = Muted, fontSize = 12.sp)
             }
             if (aiError != null) {
                 Text(aiError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+            if (pdfExamAnalysis.isNotBlank()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("تحليل نمط الامتحان والصعوبة", "Exam style and difficulty analysis", arabic),
+                        color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfExamAnalysis, color = White, fontSize = 13.sp)
+                }
             }
             if (pdfQuestions.isNotBlank()) {
                 GlassPanel(Modifier.fillMaxWidth()) {
