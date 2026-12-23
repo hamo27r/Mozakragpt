@@ -34,7 +34,8 @@ internal object LocalBackupCodec {
         "my_flashcards",
         "study_community",
         "study_notes",
-        "academic_profile"
+        "academic_profile",
+        "study_reminders"
     )
 
     fun encode(
