@@ -3612,7 +3612,8 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Slider(
                 value = glassIntensity,
                 onValueChange = setGlassIntensity,
-                valueRange = 0f..1f,\n                steps = 9
+                valueRange = 0f..1f,
+                steps = 9
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
