@@ -43,7 +43,15 @@ The app displays a generic confirmation message to avoid revealing whether an
 email address is registered. Follow the recovery link using the destination
 configured in Supabase.
 
+## Sign out
+
+In Profile, choose **Sign out on this device** and confirm. The app calls
+Supabase Auth `POST /auth/v1/logout` to revoke the current session, then
+clears the Keystore-encrypted local session even if the network request fails.
+If remote revocation cannot be confirmed, the app reports that distinction.
+Local lecture files and study data are not erased by signing out.
+
 ## Current limitations
 
-OAuth providers, explicit sign-out/account deletion flows, and a custom
-in-app password-change screen are separate follow-up work.
+OAuth providers, account deletion, and a custom in-app password-change screen
+are separate follow-up work.
