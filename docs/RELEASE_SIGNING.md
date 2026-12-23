@@ -1,30 +1,29 @@
 # Mozakra Android release signing
 
-The app ID is `com.mozakra.app`. Keep this exact ID for every release so Android can install future APKs as updates and retain app data.
+The app ID is `com.mozakra.app`. Keep this exact ID for every release.
 
-## Persistent signing key
+## Current clean-install release
 
-Use the same long-lived release keystore and alias for every release. Do not generate a replacement key for an update, and never commit the keystore or passwords to Git.
+The owner has approved uninstalling the currently installed older app for this release. The old signing key is not required. Create a **new persistent release keystore** for this release, and preserve it securely: every release after this one must use this same new key so Android can install updates in place and retain app data.
+
+Do not commit the keystore or passwords to Git, and never paste them into chat.
 
 Supply these environment variables to Gradle:
 
-- `MOZAKRA_RELEASE_STORE_FILE`: path to the existing keystore file.
+- `MOZAKRA_RELEASE_STORE_FILE`: path to the new persistent keystore file.
 - `MOZAKRA_RELEASE_STORE_PASSWORD`: keystore password.
-- `MOZAKRA_RELEASE_KEY_ALIAS`: existing release key alias.
+- `MOZAKRA_RELEASE_KEY_ALIAS`: release key alias.
 - `MOZAKRA_RELEASE_KEY_PASSWORD`: key password.
 
-When all four values are present, the `release` build type uses that signing config. Without them, release builds remain unsigned rather than silently using a debug key.
+The GitHub Actions release workflow reads the corresponding repository Actions secrets. Without all four values, release builds remain unsigned rather than silently using a debug key.
 
-Example (use your secure local secret manager to populate values; do not paste passwords into a terminal command saved in shell history):
+## Future updates
 
-```sh
-./gradlew :app:assembleRelease
-```
+For every release after the clean-install release:
+1. Keep `applicationId = "com.mozakra.app"` unchanged.
+2. Reuse the exact same keystore and alias created for the clean-install release.
+3. Increment `versionCode` and update `versionName`.
+4. Install over the existing app without uninstalling.
+5. Confirm local notes, flashcards, plans, and timer state remain intact.
 
-Before publishing an update:
-1. Verify the APK's signing certificate matches the currently installed release.
-2. Increment `versionCode` (currently 2) and update `versionName`.
-3. Build and install over the existing app without uninstalling.
-4. Confirm local notes, flashcards, plans, and timer state remain intact.
-
-The repository currently contains no release keystore. The owner must provide the existing persistent key securely before a signed update can be produced.
+The release key must be stored in a secure password manager and backed up safely. Losing it would prevent normal in-place updates.
