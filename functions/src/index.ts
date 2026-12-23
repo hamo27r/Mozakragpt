@@ -123,3 +123,5 @@ export {
   leaveStudyGroup,
   closeStudyGroup
 } from "./groups.js";
+
+export { recordGroupActivity, getGroupLeaderboard } from "./group-progress.js";
