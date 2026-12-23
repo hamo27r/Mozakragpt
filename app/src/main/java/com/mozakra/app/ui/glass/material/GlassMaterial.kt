@@ -16,8 +16,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import kotlin.math.max
 import kotlin.math.min
-import com.ozyern.exhale.designsystem.glass.GlassIntensity
-
 /**
  * The one liquid-glass material, shared by the Android app and Exhale for Windows. Only numbers
  * and colour maths live here; each platform draws it with its own thin modifier
