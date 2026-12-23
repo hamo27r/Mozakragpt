@@ -63,11 +63,12 @@ fun LiquidGlassSurface(
     shape: Shape = RoundedCornerShape(28.dp),
     contentPadding: Dp = 18.dp,
     dockMaterial: Boolean = false,
+    materialRole: GlassRole? = null,
     behindColor: Color = Color(0xFF10182A),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val intensity = ExhaleGlassTokens.intensity(LocalGlassIntensity.current)
-    val glassRole = if (dockMaterial) GlassRole.Dock else GlassRole.Pill
+    val glassRole = materialRole ?: if (dockMaterial) GlassRole.Dock else GlassRole.Pill
     val behindLuminance = behindColor.luminance()
     val glassSpec = GlassMaterial.spec(glassRole, behindLuminance)
     val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance, intensity)
