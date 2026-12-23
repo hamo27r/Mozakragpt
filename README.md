@@ -11,7 +11,7 @@ Mozakragpt is a native Android study companion built with Kotlin and Jetpack Com
 - Flashcard review with spaced-repetition scheduling, quiz performance tracking, topic statistics, and study activity analytics.
 - Focus timer, study planner, and local study reminders.
 - Study groups, group posts, group progress/leaderboard support, and private post reporting.
-- Supabase anonymous sessions, email/password account linking and sign-in, password-reset email requests, profile management, and referral codes.
+- Supabase anonymous sessions, email/password account linking and sign-in, password-reset email requests, confirmed device sign-out, profile management, and referral codes.
 - Manual cloud backup/restore through Supabase and local JSON backup export/import.
 - Local preferences, study data, and selected lecture-library content persist between launches.
 
@@ -40,5 +40,5 @@ GitHub Actions runs Android unit tests, lint, and a debug APK build. A successfu
 - Cloud backup is manual (not continuous background sync) and limited to 5 MiB per snapshot.
 - Local backup stores extracted lecture text, not original source PDF/Word/PowerPoint files.
 - Password reset sends a Supabase recovery email; the app still relies on the configured Supabase recovery destination to complete the reset.
-- OAuth providers, explicit sign-out/account deletion, in-app support, moderation dashboard, and advanced community features remain follow-up work.
+- OAuth providers, account deletion, in-app support, moderation dashboard, and advanced community features remain follow-up work.
 - A production release APK requires a persistent release signing key supplied securely through the build environment; never commit the keystore or passwords.
