@@ -31,6 +31,7 @@ import com.mozakra.app.ui.glass.backdrop.highlight.HighlightStyle
 import com.mozakra.app.ui.glass.backdrop.shadow.Shadow
 import com.mozakra.app.ui.glass.material.GlassMaterial
 import com.mozakra.app.ui.glass.material.GlassRole
+import com.mozakra.app.ui.glass.material.ExhaleGlassTokens
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +48,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-val LocalGlassIntensity = compositionLocalOf { 1f }
+val LocalGlassIntensity = compositionLocalOf { ExhaleGlassTokens.DefaultIntensity }
 val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /**
@@ -65,7 +66,7 @@ fun LiquidGlassSurface(
     behindColor: Color = Color(0xFF10182A),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val intensity = LocalGlassIntensity.current.coerceIn(0.5f, 1.5f)
+    val intensity = ExhaleGlassTokens.intensity(LocalGlassIntensity.current)
     val glassRole = if (dockMaterial) GlassRole.Dock else GlassRole.Pill
     val behindLuminance = behindColor.luminance()
     val glassSpec = GlassMaterial.spec(glassRole, behindLuminance)
@@ -82,19 +83,19 @@ fun LiquidGlassSurface(
                 // Use each material role's authored blur and capture resolution.
                 // Small surfaces are sampled below full resolution to reduce GPU cost;
                 // the dock stays at full resolution so its moving edge remains crisp.
-                blur((glassSpec.blurDp * intensity).dp.toPx())
+                blur((glassSpec.blurDp * intensity.blurScale).dp.toPx())
                 lens(
-                    refractionHeight = (glassSpec.refractionHeightDp * intensity).dp.toPx(),
-                    refractionAmount = (glassSpec.refractionAmountDp * intensity).dp.toPx(),
+                    refractionHeight = (glassSpec.refractionHeightDp * intensity.refractionScale).dp.toPx(),
+                    refractionAmount = (glassSpec.refractionAmountDp * intensity.refractionScale).dp.toPx(),
                     depthEffect = true,
                     chromaticAberrationAmount = glassSpec.chromaticAberration
                 )
             },
             highlight = {
                 Highlight(
-                    width = (0.5f * intensity).dp,
-                    blurRadius = (0.25f * intensity).dp,
-                    alpha = (if (dockMaterial) 1f else 0.7f) * intensity.coerceIn(0f, 1f),
+                    width = (0.5f * intensity.rimScale).dp,
+                    blurRadius = (0.25f * intensity.rimScale).dp,
+                    alpha = (if (dockMaterial) 1f else 0.7f) * intensity.rimScale.coerceIn(0f, 1f),
                     style = HighlightStyle.Default(
                         color = Color.White.copy(alpha = if (dockMaterial) 0.5f else 0.75f),
                         angle = lightAngle(),
