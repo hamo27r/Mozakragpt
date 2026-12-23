@@ -2946,6 +2946,9 @@ private fun GroupsScreen(arabic: Boolean) {
     var groupPosts by remember { mutableStateOf(emptyList<StudyGroupPost>()) }
     var groupLeaderboard by remember { mutableStateOf(emptyList<StudyGroupLeaderboardEntry>()) }
     var groupPostDraft by remember { mutableStateOf("") }
+    var reportPost by remember { mutableStateOf<StudyGroupPost?>(null) }
+    var reportReason by remember { mutableStateOf("spam") }
+    var reportDetails by remember { mutableStateOf("") }
 
     fun refreshGroups() {
         if (busy) return
@@ -3130,6 +3133,19 @@ private fun GroupsScreen(arabic: Boolean) {
                                 }
                                 Text(post.body, color = White, fontSize = 13.sp)
                                 Text(post.createdAt, color = Muted, fontSize = 10.sp)
+                                OutlinedButton(
+                                    onClick = {
+                                        reportPost = post
+                                        reportReason = "spam"
+                                        reportDetails = ""
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.Flag, null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(label("الإبلاغ عن المنشور", "Report post", arabic))
+                                }
                             }
                         }
                     }
@@ -3274,6 +3290,69 @@ private fun GroupsScreen(arabic: Boolean) {
                 Text(label("مشاركة تقدم التحدي", "Share challenge progress", arabic))
             }
         }
+    }
+
+    reportPost?.let { selectedPost ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) reportPost = null },
+            title = { Text(label("الإبلاغ عن منشور", "Report a post", arabic)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(label(
+                        "اختر سببًا واضحًا. البلاغ يذهب للمراجعة ولا يؤدي إلى حذف تلقائي.",
+                        "Choose a reason. Reports are sent for review and do not automatically remove content.",
+                        arabic
+                    ), color = Muted, fontSize = 12.sp)
+                    listOf(
+                        "spam" to label("رسائل مزعجة أو ترويج", "Spam or promotion", arabic),
+                        "harassment" to label("تنمر أو مضايقة", "Bullying or harassment", arabic),
+                        "unsafe" to label("محتوى غير آمن", "Unsafe content", arabic),
+                        "misinformation" to label("معلومات مضللة", "Misleading information", arabic),
+                        "other" to label("سبب آخر", "Other", arabic)
+                    ).forEach { (value, title) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = reportReason == value,
+                                onClick = { reportReason = value }
+                            )
+                            Text(title, color = White)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = reportDetails,
+                        onValueChange = { reportDetails = it.take(500) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4,
+                        label = { Text(label("تفاصيل إضافية (اختياري)", "Additional details (optional)", arabic)) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        reportPost = null
+                        busy = true
+                        scope.launch {
+                            runCatching {
+                                StudyGroupClient.reportPost(context, selectedPost.postId, reportReason, reportDetails)
+                            }.onSuccess {
+                                groupError = label("تم إرسال البلاغ للمراجعة.", "Report submitted for review.", arabic)
+                            }.onFailure {
+                                groupError = it.localizedMessage ?: "Could not submit report."
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text(label("إرسال البلاغ", "Submit report", arabic)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { reportPost = null }) {
+                    Text(label("إلغاء", "Cancel", arabic))
+                }
+            }
+        )
     }
 }
 
