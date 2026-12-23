@@ -6,7 +6,7 @@ on:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
   push:
-    branches: [ "feat/supabase-ai-backend" ]
+    branches: [ "feat/supabase-ai-backend", "feat/supabase-study-groups" ]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-ai.yml"
@@ -21,4 +21,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type check
-        run: deno check supabase/functions/study-assistant/index.ts
+        run: deno check supabase/functions/study-assistant/index.ts supabase/functions/study-groups/index.ts
