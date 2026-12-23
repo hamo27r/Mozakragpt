@@ -6,6 +6,13 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+internal data class LectureBackupEntry(
+    val title: String,
+    val mimeType: String,
+    val createdAtMillis: Long,
+    val text: String
+)
+
 internal data class SavedLecture(
     val id: String,
     val title: String,
@@ -99,6 +106,78 @@ internal object LocalLectureLibrary {
             throw IllegalStateException("Could not update the lecture library index.")
         }
         return saved
+    }
+
+    fun exportForBackup(context: Context): List<LectureBackupEntry> =
+        list(context).map { lecture ->
+            LectureBackupEntry(
+                title = lecture.title,
+                mimeType = lecture.mimeType,
+                createdAtMillis = lecture.createdAtMillis,
+                text = read(context, lecture)
+            )
+        }
+
+    /**
+     * Restores extracted text only. New IDs are generated and content is staged
+     * before the index is committed, so malformed backups cannot overwrite files.
+     */
+    fun restoreFromBackup(context: Context, entries: List<LectureBackupEntry>) {
+        require(entries.size <= MAX_LECTURES) { "Backup contains too many saved lectures." }
+        val normalized = entries.map { entry ->
+            require(entry.title.isNotBlank() && entry.title.length <= 200) { "Invalid lecture title in backup." }
+            require(entry.mimeType.length <= 100) { "Invalid lecture type in backup." }
+            require(entry.createdAtMillis >= 0L) { "Invalid lecture date in backup." }
+            val bytes = entry.text.toByteArray(Charsets.UTF_8)
+            require(bytes.isNotEmpty() && bytes.size <= MAX_LECTURE_BYTES) { "A saved lecture is empty or too large." }
+            entry
+        }
+        val totalBytes = normalized.sumOf { it.text.toByteArray(Charsets.UTF_8).size.toLong() }
+        require(totalBytes <= MAX_TOTAL_BYTES) { "Saved lectures exceed the 20 MB library limit." }
+
+        val folder = directory(context)
+        val createdFiles = mutableListOf<File>()
+        val restored = mutableListOf<SavedLecture>()
+        try {
+            normalized.forEach { entry ->
+                val id = UUID.randomUUID().toString()
+                val destination = File(folder, "$id.txt")
+                val temporary = File(folder, "$id.tmp")
+                temporary.writeText(entry.text, Charsets.UTF_8)
+                if (!temporary.renameTo(destination)) {
+                    temporary.delete()
+                    throw IllegalStateException("Could not restore a saved lecture.")
+                }
+                createdFiles += destination
+                restored += SavedLecture(
+                    id = id,
+                    title = entry.title.trim(),
+                    mimeType = entry.mimeType,
+                    createdAtMillis = entry.createdAtMillis,
+                    wordCount = Regex("[\\\\p{L}\\\\p{N}]+").findAll(entry.text).count()
+                )
+            }
+            val index = JSONArray().apply {
+                restored.forEach { lecture ->
+                    put(JSONObject()
+                        .put("id", lecture.id)
+                        .put("title", lecture.title)
+                        .put("mimeType", lecture.mimeType)
+                        .put("createdAtMillis", lecture.createdAtMillis)
+                        .put("wordCount", lecture.wordCount))
+                }
+            }
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (!prefs.edit().putString(INDEX_KEY, index.toString()).commit()) {
+                throw IllegalStateException("Could not update the restored lecture library index.")
+            }
+            val keep = restored.map { it.id }.toSet()
+            folder.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") &&
+                it.name.removeSuffix(".txt") !in keep }?.forEach { it.delete() }
+        } catch (error: Throwable) {
+            createdFiles.forEach { it.delete() }
+            throw error
+        }
     }
 
     fun read(context: Context, lecture: SavedLecture): String {
