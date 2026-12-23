@@ -17,6 +17,23 @@ internal data class StudyGroupSummary(
     val memberCount: Int
 )
 
+internal data class GroupLeaderboardEntry(
+    val rank: Int,
+    val displayName: String,
+    val points: Int,
+    val streak: Int
+)
+
+internal data class GroupStudyPost(
+    val postId: String,
+    val title: String,
+    val body: String,
+    val kind: String,
+    val authorLabel: String,
+    val own: Boolean,
+    val createdAt: Long
+)
+
 internal data class CreatedStudyGroup(
     val groupId: String,
     val name: String,
@@ -94,6 +111,83 @@ internal object StudyGroupClient {
     suspend fun close(context: Context, groupId: String) {
         ensureSignedIn(context)
         awaitTask(functions(context).getHttpsCallable("closeStudyGroup").call(mapOf("groupId" to groupId)))
+    }
+
+    suspend fun recordDailyProgress(context: Context, groupId: String): Pair<Int, Int> {
+        ensureSignedIn(context)
+        val result = awaitTask(functions(context).getHttpsCallable("recordGroupActivity").call(
+            mapOf("groupId" to groupId, "activityType" to "lecture")
+        ))
+        val data = result.data as? Map<*, *> ?: error("Invalid progress response.")
+        val points = (data["points"] as? Number)?.toInt() ?: 0
+        val streak = (data["streak"] as? Number)?.toInt() ?: 0
+        return points to streak
+    }
+
+    suspend fun leaderboard(context: Context, groupId: String): List<GroupLeaderboardEntry> {
+        ensureSignedIn(context)
+        val result = awaitTask(functions(context).getHttpsCallable("getGroupLeaderboard").call(
+            mapOf("groupId" to groupId)
+        ))
+        val data = result.data as? Map<*, *> ?: error("Invalid leaderboard response.")
+        val rows = data["entries"] as? List<*> ?: emptyList<Any>()
+        return rows.mapNotNull { row ->
+            val item = row as? Map<*, *> ?: return@mapNotNull null
+            GroupLeaderboardEntry(
+                rank = (item["rank"] as? Number)?.toInt() ?: return@mapNotNull null,
+                displayName = item["displayName"] as? String ?: "Student",
+                points = (item["points"] as? Number)?.toInt() ?: 0,
+                streak = (item["streak"] as? Number)?.toInt() ?: 0
+            )
+        }
+    }
+
+    suspend fun createPost(
+        context: Context,
+        groupId: String,
+        title: String,
+        body: String,
+        kind: String = "note"
+    ): String {
+        require(title.trim().length in 3..100) { "Post title must contain 3 to 100 characters." }
+        require(body.trim().length in 1..2_000) { "Post text must contain 1 to 2,000 characters." }
+        require(!Regex("https?://", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            "External links are not allowed in group posts."
+        }
+        ensureSignedIn(context)
+        val result = awaitTask(functions(context).getHttpsCallable("createGroupPost").call(
+            mapOf("groupId" to groupId, "title" to title.trim(), "body" to body.trim(), "kind" to kind)
+        ))
+        val data = result.data as? Map<*, *> ?: error("Invalid post response.")
+        return data["postId"] as? String ?: error("Missing post ID.")
+    }
+
+    suspend fun posts(context: Context, groupId: String): List<GroupStudyPost> {
+        ensureSignedIn(context)
+        val result = awaitTask(functions(context).getHttpsCallable("listGroupPosts").call(
+            mapOf("groupId" to groupId)
+        ))
+        val data = result.data as? Map<*, *> ?: error("Invalid group posts response.")
+        val rows = data["posts"] as? List<*> ?: emptyList<Any>()
+        return rows.mapNotNull { row ->
+            val item = row as? Map<*, *> ?: return@mapNotNull null
+            GroupStudyPost(
+                postId = item["postId"] as? String ?: return@mapNotNull null,
+                title = item["title"] as? String ?: "",
+                body = item["body"] as? String ?: "",
+                kind = item["kind"] as? String ?: "note",
+                authorLabel = item["authorLabel"] as? String ?: "Member",
+                own = item["own"] as? Boolean ?: false,
+                createdAt = (item["createdAt"] as? Number)?.toLong() ?: 0L
+            )
+        }
+    }
+
+    suspend fun deletePost(context: Context, groupId: String, postId: String) {
+        ensureSignedIn(context)
+        awaitTask(functions(context).getHttpsCallable("deleteGroupPost").call(
+            mapOf("groupId" to groupId, "postId" to postId)
+        ))
     }
 
     private suspend fun <T> awaitTask(task: Task<T>): T =
