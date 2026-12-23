@@ -3980,6 +3980,63 @@ private fun ProfileScreen(arabic: Boolean) {
 
         if (account != null && account?.isAnonymous == false) {
             GlassPanel(Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Campaign, null, tint = Aqua, modifier = Modifier.size(30.dp))
+                Text(label("برنامج سفراء المذاكرة", "Mozakra student ambassadors", arabic),
+                    color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(label(
+                    "أنشئ رمز دعوة وشاركه مع زملائك. نعرض عدد الحسابات التي استخدمت رمزك فقط، من غير نشر بياناتهم الشخصية أو ترتيب عام.",
+                    "Create an invitation code and share it with classmates. We show only how many accounts used your code, without exposing their personal details or creating a public ranking.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+                Button(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; error = null
+                            scope.launch {
+                                runCatching { AmbassadorClient.createOrGet(context) }
+                                    .onSuccess {
+                                        ambassadorCode = it.code
+                                        ambassadorReferrals = it.referrals
+                                    }
+                                    .onFailure { error = it.localizedMessage ?: "Could not create invitation code." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.PersonAddAlt1, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("إنشاء أو عرض رمز الدعوة", "Create or view invite code", arabic))
+                }
+                if (ambassadorCode != null) {
+                    Text(label("رمزك: $ambassadorCode", "Your code: $ambassadorCode", arabic),
+                        color = Mint, fontWeight = FontWeight.Bold)
+                    Text(label("عدد الدعوات المستخدمة: $ambassadorReferrals", "Successful referrals: $ambassadorReferrals", arabic),
+                        color = Aqua, fontSize = 12.sp)
+                    OutlinedButton(
+                        onClick = {
+                            val shareText = label(
+                                "انضم إلى Mozakra باستخدام رمز الدعوة: $ambassadorCode",
+                                "Join Mozakra using my invitation code: $ambassadorCode",
+                                arabic
+                            )
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(intent, label("مشاركة الدعوة", "Share invitation", arabic)))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Share, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label("مشاركة رمز الدعوة", "Share invite code", arabic))
+                    }
+                }
+            }
+            GlassPanel(Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.CloudSync, null, tint = Aqua, modifier = Modifier.size(30.dp))
                 Text(label("مزامنة بيانات المذاكرة", "Study data cloud sync", arabic),
                     color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
