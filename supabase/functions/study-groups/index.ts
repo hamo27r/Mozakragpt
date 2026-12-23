@@ -36,6 +36,9 @@ function rpcError(error: { message?: string }) {
   if (message.includes("INVALID_GROUP_INPUT")) return json(400, { error: "Check the group name and description." });
   if (message.includes("NOT_GROUP_MEMBER")) return json(403, { error: "You must be an active group member to do that." });
   if (message.includes("INVALID_GROUP_POST")) return json(400, { error: "Check the post text and type." });
+  if (message.includes("INVALID_POST_REPORT")) return json(400, { error: "Choose a valid report reason and keep details under 500 characters." });
+  if (message.includes("GROUP_POST_NOT_FOUND")) return json(404, { error: "This post no longer exists." });
+  if (message.includes("POST_ALREADY_REPORTED")) return json(409, { error: "You have already reported this post." });
   if (message.includes("INVALID_GROUP_ACTIVITY")) return json(400, { error: "Unsupported study activity." });
   console.error("Study-group RPC failed:", message);
   return json(503, { error: "Study groups are temporarily unavailable. Try again later." });
@@ -157,6 +160,26 @@ Deno.serve(async (req: Request) => {
       });
       if (error) return rpcError(error);
       return json(200, data ?? { created: true });
+    }
+    case "posts_report": {
+      const postId = typeof body?.postId === "string" ? body.postId.trim() : "";
+      const reason = typeof body?.reason === "string" ? body.reason : "";
+      const details = typeof body?.details === "string"
+        ? body.details.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim()
+        : "";
+      if (!UUID_PATTERN.test(postId)) return json(400, { error: "Invalid post." });
+      if (!["spam", "harassment", "unsafe", "misinformation", "other"].includes(reason)) {
+        return json(400, { error: "Choose a valid report reason." });
+      }
+      if (details.length > 500) return json(400, { error: "Report details must be 500 characters or fewer." });
+      const { data, error } = await admin.rpc("report_group_post_secure", {
+        p_reporter_id: userId,
+        p_post_id: postId,
+        p_reason: reason,
+        p_details: details,
+      });
+      if (error) return rpcError(error);
+      return json(200, data ?? { reported: true });
     }
     case "activity_record": {
       const groupId = typeof body?.groupId === "string" ? body.groupId.trim() : "";
