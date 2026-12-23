@@ -366,6 +366,9 @@ private fun MozakraApp() {
     var completedTasks by remember {
         mutableStateOf(plannerPrefs.getStringSet("completed", emptySet())?.toSet() ?: emptySet())
     }
+    var plannerAiPlan by remember { mutableStateOf(plannerPrefs.getString("ai_plan", "").orEmpty()) }
+    var plannerAiBusy by remember { mutableStateOf(false) }
+    var plannerAiError by remember { mutableStateOf<String?>(null) }
     val quizStatsPrefs = remember { context.getSharedPreferences("quiz_stats", Context.MODE_PRIVATE) }
     var quizAttempts by remember { mutableIntStateOf(quizStatsPrefs.getInt("attempts", 0)) }
     var quizCorrect by remember { mutableIntStateOf(quizStatsPrefs.getInt("correct", 0)) }
@@ -779,6 +782,30 @@ private fun MozakraApp() {
                             )
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
+                                aiPlan = plannerAiPlan,
+                                aiBusy = plannerAiBusy,
+                                aiError = plannerAiError,
+                                onGenerateAiPlan = { source ->
+                                    if (!plannerAiBusy) {
+                                        plannerAiBusy = true
+                                        plannerAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.STUDY_PLAN, source,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess {
+                                                plannerAiPlan = it
+                                                plannerPrefs.edit().putString("ai_plan", it).apply()
+                                                recordStudyActivity(context)
+                                            }.onFailure {
+                                                plannerAiError = it.localizedMessage ?: "Could not generate the AI study plan."
+                                            }
+                                            plannerAiBusy = false
+                                        }
+                                    }
+                                },
                                 onToggle = { task, checked ->
                                     if (checked) recordStudyActivity(context)
                                     completedTasks = if (checked) completedTasks + task else completedTasks - task
@@ -1629,6 +1656,10 @@ private fun PlannerScreen(
     arabic: Boolean,
     tasks: List<String>,
     completed: Set<String>,
+    aiPlan: String,
+    aiBusy: Boolean,
+    aiError: String?,
+    onGenerateAiPlan: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -1755,6 +1786,48 @@ private fun PlannerScreen(
                 modifier = Modifier.fillMaxWidth()
             ) { Text(label("إنشاء / تحديث الجدول", "Generate / refresh schedule", arabic)) }
             planError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+            OutlinedButton(
+                onClick = {
+                    val sourceTasks = tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }
+                    val days = planDays.toIntOrNull()
+                    val dailyMinutes = minutesPerDay.toIntOrNull()
+                    if (sourceTasks.isEmpty()) {
+                        planError = if (arabic) "أضف مهامك أولًا." else "Add your study tasks first."
+                    } else if (days !in 1..30 || dailyMinutes !in 15..600) {
+                        planError = if (arabic) "حدد من 1 إلى 30 يومًا و15 إلى 600 دقيقة يوميًا." else "Choose 1–30 days and 15–600 minutes per day."
+                    } else {
+                        val source = buildString {
+                            appendLine("Create a study timetable for $days days, with a maximum of $dailyMinutes study minutes per day.")
+                            appendLine("Estimated duration per task: ${minutesPerTopic.toIntOrNull()?.coerceIn(5, 240) ?: 30} minutes.")
+                            appendLine("Student's tasks, priority and weakness scores (1=low, 5=high):")
+                            sourceTasks.forEach { task ->
+                                appendLine("- $task | priority ${taskPriorities[task] ?: "3"}/5 | weakness ${taskWeaknesses[task] ?: "3"}/5")
+                            }
+                            appendLine("Distribute all feasible tasks realistically. Do not invent subjects or exam dates.")
+                        }
+                        onGenerateAiPlan(source)
+                    }
+                },
+                enabled = !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (aiBusy) CircularProgressIndicator(Modifier.size(18.dp), color = Aqua, strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.AutoAwesome, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("أنشئ خطة ذكية بالذكاء الاصطناعي", "Generate AI study plan", arabic))
+            }
+            if (aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            aiError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+        }
+        if (aiPlan.isNotBlank()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("خطة المذاكرة الذكية", "AI study plan", arabic),
+                    color = Aqua, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(aiPlan, color = White, fontSize = 13.sp)
+                Text(label("الخطة اقتراح قابل للتعديل؛ راجع توزيع الوقت قبل الالتزام به.",
+                    "This is an editable suggestion; review the time allocation before following it.",
+                    arabic), color = Muted, fontSize = 11.sp)
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
