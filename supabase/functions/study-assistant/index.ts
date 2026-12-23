@@ -12,7 +12,7 @@ const json = (status: number, body: Record<string, unknown>) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-type Task = "tutor" | "summary" | "questions" | "exam_analysis";
+type Task = "tutor" | "summary" | "questions" | "exam_analysis" | "audio_lesson";
 
 function buildInstructions(task: Task, language: "ar" | "en", question?: string) {
   const lang = language === "ar" ? "Arabic" : "English";
@@ -26,6 +26,8 @@ function buildInstructions(task: Task, language: "ar" | "en", question?: string)
       return `${common} Generate exactly five multiple-choice questions based only on the source. Each question must have four options (A-D), one correct answer, a brief explanation, and a source/page reference when available. Vary recall and application difficulty. Do not reveal answers in the question stem.`;
     case "exam_analysis":
       return `${common} Analyze the supplied past-exam material. Identify recurring topics, question formats, apparent difficulty, common distractor patterns, and topics deserving revision. Distinguish observed evidence from cautious inference and cite source/page markers when available. Do not invent exam trends beyond the supplied material.`;
+    case "audio_lesson":
+      return `${common} Write a natural spoken teaching script for an audio lesson based only on the supplied lecture. Teach in a warm, clear instructor voice with a short introduction, logically connected explanations, simple verbal transitions, brief recap, and 3 quick self-check questions with answers. Preserve key scientific terms and explain them in the selected language. Avoid markdown tables, visual-only references, stage directions, sound effects, and claims unsupported by the source. Make it suitable for text-to-speech and not excessively repetitive.`;
   }
 }
 
@@ -83,7 +85,7 @@ Deno.serve(async (req: Request) => {
   const sourceText = typeof body?.sourceText === "string" ? body.sourceText.trim() : "";
   const question = typeof body?.question === "string" ? body.question.trim() : "";
 
-  if (!["tutor", "summary", "questions", "exam_analysis"].includes(task)) {
+  if (!["tutor", "summary", "questions", "exam_analysis", "audio_lesson"].includes(task)) {
     return json(400, { error: "Unsupported study task." });
   }
   if (language !== "ar" && language !== "en") return json(400, { error: "Choose Arabic or English." });
@@ -125,7 +127,7 @@ Deno.serve(async (req: Request) => {
       model,
       instructions: buildInstructions(task, language, question),
       input: [{ role: "user", content: [{ type: "input_text", text: sourceText }] }],
-      max_output_tokens: task === "summary" ? 5000 : 2500,
+      max_output_tokens: task === "summary" || task === "audio_lesson" ? 5000 : 2500,
       store: false,
     }),
   });
