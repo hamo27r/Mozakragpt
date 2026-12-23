@@ -4192,6 +4192,7 @@ private fun ProfileScreen(arabic: Boolean) {
     var messageIsError by remember { mutableStateOf(false) }
     var passwordResetStatus by remember { mutableStateOf<String?>(null) }
     var confirmSignIn by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     var referralInvite by remember { mutableStateOf<ReferralInvite?>(null) }
     var referralInput by remember { mutableStateOf("") }
     var referralBusy by remember { mutableStateOf(false) }
@@ -4345,6 +4346,17 @@ private fun ProfileScreen(arabic: Boolean) {
                 Icon(Icons.Rounded.Login, null)
                 Spacer(Modifier.width(8.dp))
                 Text(label("تسجيل الدخول بحساب موجود", "Sign in to an existing account", arabic))
+            }
+            if (!isAnonymous) {
+                OutlinedButton(
+                    onClick = { confirmSignOut = true },
+                    enabled = !saving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Logout, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("تسجيل الخروج من هذا الجهاز", "Sign out on this device", arabic))
+                }
             }
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
             message?.let {
@@ -4541,6 +4553,55 @@ private fun ProfileScreen(arabic: Boolean) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmSignIn = false }) {
+                    Text(label("إلغاء", "Cancel", arabic))
+                }
+            }
+        )
+    }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { if (!saving) confirmSignOut = false },
+            title = { Text(label("تسجيل الخروج؟", "Sign out?", arabic)) },
+            text = {
+                Text(label(
+                    "سيتم فصل هذا الجهاز عن الحساب السحابي. ملفاتك المحلية ستظل على الجهاز، ويمكنك تسجيل الدخول مرة أخرى بنفس البريد. تأكد أنك تعرف كلمة المرور.",
+                    "This device will be disconnected from your cloud account. Local files stay on this device, and you can sign in again with the same email. Make sure you know your password.",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        confirmSignOut = false
+                        saving = true
+                        scope.launch {
+                            runCatching { SupabaseAuthSession.signOut(context) }
+                                .onSuccess {
+                                    isAnonymous = true
+                                    displayName = ""
+                                    email = ""
+                                    password = ""
+                                    referralInvite = null
+                                    referralMessage = null
+                                    showMessage(label("تم تسجيل الخروج من هذا الجهاز.", "Signed out on this device.", arabic))
+                                }
+                                .onFailure {
+                                    isAnonymous = true
+                                    displayName = ""
+                                    email = ""
+                                    password = ""
+                                    referralInvite = null
+                                    referralMessage = null
+                                    showMessage(it.localizedMessage ?: "Signed out locally; remote revocation could not be confirmed.", true)
+                                }
+                            saving = false
+                        }
+                    }
+                ) { Text(label("تسجيل الخروج", "Sign out", arabic)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSignOut = false }) {
                     Text(label("إلغاء", "Cancel", arabic))
                 }
             }
