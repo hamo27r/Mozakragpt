@@ -32,8 +32,8 @@ internal object StudyAssistantClient {
         question: String? = null
     ): StudyAssistantResponse {
         require(language == "ar" || language == "en") { "Choose Arabic or English." }
-        require(sourceText.trim().length in 40..30_000) {
-            "The lecture source must contain between 40 and 30,000 characters."
+        require(sourceText.trim().length in 40..50_000) {
+            "The lecture source must contain between 40 and 50,000 characters."
         }
         if (task == StudyAssistantTask.TUTOR) {
             require(!question.isNullOrBlank() && question.length <= 4_000) {
