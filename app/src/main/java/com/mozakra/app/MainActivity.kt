@@ -2757,6 +2757,10 @@ private fun GroupsScreen(arabic: Boolean) {
     var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
     var groupLeaderboards by remember { mutableStateOf(emptyMap<String, List<GroupLeaderboardEntry>>()) }
     var progressMessage by remember { mutableStateOf<String?>(null) }
+    var groupPosts by remember { mutableStateOf(emptyMap<String, List<GroupStudyPost>>()) }
+    var postTitles by remember { mutableStateOf(emptyMap<String, String>()) }
+    var postBodies by remember { mutableStateOf(emptyMap<String, String>()) }
+    var postErrors by remember { mutableStateOf(emptyMap<String, String>()) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var inviteToShare by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -2914,6 +2918,115 @@ private fun GroupsScreen(arabic: Boolean) {
                     Text(label("عرض لوحة المتصدرين", "View leaderboard", arabic))
                 }
                 if (progressMessage != null) Text(progressMessage!!, color = Mint, fontSize = 12.sp)
+                Divider(color = Color.White.copy(.12f))
+                Text(label("لوحة مشاركة المذاكرة", "Shared study board", arabic),
+                    color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                OutlinedTextField(
+                    value = postTitles[group.groupId].orEmpty(),
+                    onValueChange = { value -> postTitles = postTitles + (group.groupId to value.take(100)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(label("عنوان الملاحظة", "Note title", arabic)) },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = postBodies[group.groupId].orEmpty(),
+                    onValueChange = { value -> postBodies = postBodies + (group.groupId to value.take(2000)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(label("شارك ملحوظة دراسية مع المجموعة", "Share a study note with the group", arabic)) },
+                    minLines = 2,
+                    maxLines = 5
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            if (!busy) {
+                                busy = true
+                                scope.launch {
+                                    runCatching { StudyGroupClient.posts(context, group.groupId) }
+                                        .onSuccess { groupPosts = groupPosts + (group.groupId to it) }
+                                        .onFailure { postErrors = postErrors + (group.groupId to (it.localizedMessage ?: "Could not load posts.")) }
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Forum, null)
+                        Spacer(Modifier.width(5.dp))
+                        Text(label("عرض المشاركات", "Load posts", arabic))
+                    }
+                    Button(
+                        onClick = {
+                            if (!busy) {
+                                busy = true
+                                postErrors = postErrors - group.groupId
+                                scope.launch {
+                                    runCatching {
+                                        StudyGroupClient.createPost(
+                                            context, group.groupId,
+                                            postTitles[group.groupId].orEmpty(),
+                                            postBodies[group.groupId].orEmpty()
+                                        )
+                                    }.onSuccess {
+                                        postTitles = postTitles - group.groupId
+                                        postBodies = postBodies - group.groupId
+                                        groupPosts = groupPosts + (group.groupId to
+                                            runCatching { StudyGroupClient.posts(context, group.groupId) }.getOrDefault(emptyList()))
+                                    }.onFailure {
+                                        postErrors = postErrors + (group.groupId to (it.localizedMessage ?: "Could not publish this note."))
+                                    }
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = !busy && postTitles[group.groupId].orEmpty().trim().length >= 3 &&
+                            postBodies[group.groupId].orEmpty().isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Send, null)
+                        Spacer(Modifier.width(5.dp))
+                        Text(label("نشر", "Post", arabic))
+                    }
+                }
+                postErrors[group.groupId]?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 11.sp) }
+                groupPosts[group.groupId]?.forEach { post ->
+                    GlassPanel(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(post.title, color = Aqua, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            if (post.kind == "announcement") {
+                                Text(label("إعلان", "Announcement", arabic), color = Mint, fontSize = 10.sp)
+                            }
+                        }
+                        Text(post.body, color = White, fontSize = 13.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(post.authorLabel, color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            if (post.own || group.owner) {
+                                TextButton(
+                                    onClick = {
+                                        if (!busy) {
+                                            busy = true
+                                            scope.launch {
+                                                runCatching { StudyGroupClient.deletePost(context, group.groupId, post.postId) }
+                                                    .onSuccess {
+                                                        groupPosts = groupPosts + (group.groupId to
+                                                            groupPosts[group.groupId].orEmpty().filterNot { it.postId == post.postId })
+                                                    }
+                                                    .onFailure {
+                                                        postErrors = postErrors + (group.groupId to (it.localizedMessage ?: "Could not delete this post."))
+                                                    }
+                                                busy = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !busy
+                                ) {
+                                    Text(label("حذف", "Delete", arabic), color = Color(0xFFFFB4AB), fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
                 groupLeaderboards[group.groupId]?.forEach { entry ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("#${entry.rank}", color = Aqua, fontWeight = FontWeight.Bold)
