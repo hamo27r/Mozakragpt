@@ -38,6 +38,7 @@ class ExhaleGlassTokensTest {
         assertTrue(tinted.tintScale < 2f)
         assertTrue(tinted.refractionScale > 0.8f)
         assertTrue(tinted.rimScale > 0.9f)
+        assertTrue(tinted.tintDepth in 0f..1f)
     }
 
     @Test
@@ -49,7 +50,21 @@ class ExhaleGlassTokensTest {
             assertTrue(next.tintScale >= previous.tintScale - eps, "tint at $step")
             assertTrue(next.refractionScale <= previous.refractionScale + eps, "lens at $step")
             assertTrue(next.rimScale <= previous.rimScale + eps, "rim at $step")
+            assertTrue(next.tintDepth >= previous.tintDepth - eps, "depth at $step")
             previous = next
+        }
+    }
+
+    @Test
+    fun curveHasNoJumpAtDefaultIntensity() {
+        val justBelow = ExhaleGlassTokens.intensity(DefaultIntensity - 0.0001f)
+        val atDefault = ExhaleGlassTokens.intensity(DefaultIntensity)
+        val justAbove = ExhaleGlassTokens.intensity(DefaultIntensity + 0.0001f)
+        listOf(justBelow, justAbove).forEach { nearby ->
+            assertTrue(kotlin.math.abs(nearby.blurScale - atDefault.blurScale) < 0.002f)
+            assertTrue(kotlin.math.abs(nearby.tintScale - atDefault.tintScale) < 0.002f)
+            assertTrue(kotlin.math.abs(nearby.refractionScale - atDefault.refractionScale) < 0.002f)
+            assertTrue(kotlin.math.abs(nearby.rimScale - atDefault.rimScale) < 0.002f)
         }
     }
 
@@ -57,5 +72,20 @@ class ExhaleGlassTokensTest {
     fun outOfRangeValuesClamp() {
         assertEquals(ExhaleGlassTokens.intensity(0f), ExhaleGlassTokens.intensity(-2f))
         assertEquals(ExhaleGlassTokens.intensity(1f), ExhaleGlassTokens.intensity(3f))
+    }
+
+    @Test
+    fun nonFiniteValuesFallBackToClearAndNeverPoisonRendering() {
+        val clear = ExhaleGlassTokens.intensity(0f)
+        listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).forEach { invalid ->
+            val actual = ExhaleGlassTokens.intensity(invalid)
+            assertEquals(clear, actual)
+            assertTrue(listOf(actual.blurScale, actual.tintScale, actual.refractionScale,
+                actual.rimScale, actual.tintDepth).all { it.isFinite() })
+        }
+    }
+
+    companion object {
+        private const val DefaultIntensity = ExhaleGlassTokens.DefaultIntensity
     }
 }
