@@ -1864,7 +1864,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                             languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                             textToSpeech.language = Locale.getDefault()
                         }
-                        splitTextForSpeech(pdfText.replace(Regex("\\\\[صفحة \\\\d+\\\\]"), "").replace("[OCR]", "")).forEachIndexed { index, chunk ->
+                        splitTextForSpeech(pdfText.replace(Regex("\\[صفحة \\d+\\]"), "").replace("[OCR]", "")).forEachIndexed { index, chunk ->
                             textToSpeech.speak(
                                 chunk,
                                 if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
