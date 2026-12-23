@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
 
   if (action === "redeem") {
     const code = typeof body.code === "string" ? body.code.replace(/\\s/g, "").toUpperCase() : "";
-    if (!/^[A-F0-9]{20}$/.test(code)) return json(400, { error: "Enter a valid 12-character invite code." });
+    if (!/^[A-F0-9]{20}$/.test(code)) return json(400, { error: "Enter a valid 20-character invite code." });
     const { data, error } = await admin.rpc("redeem_ambassador_invite_secure", {
       p_referred_user_id: userId,
       p_code_hash: await sha256(code),
