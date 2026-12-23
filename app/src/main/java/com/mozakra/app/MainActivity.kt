@@ -4032,13 +4032,16 @@ private fun ProfileScreen(arabic: Boolean) {
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تسجيل الدخول والحسابات", "Sign-in and accounts", arabic),
                 color = White, fontWeight = FontWeight.Bold)
-            Text(label("واجهة الحساب جاهزة للتطوير، وسيتم توصيل تسجيل الدخول والمزامنة الآمنة في مرحلة الخدمات الخلفية.", "The account interface is prepared; secure sign-in and sync will be connected in the backend phase.", arabic),
-                color = Muted, fontSize = 13.sp)
-            Text(
-                label("تسجيل الدخول غير متاح في هذه النسخة؛ لا يتم جمع بيانات حساب أو إرسالها إلى خادم.",
-                    "Sign-in is unavailable in this build; no account data is collected or sent to a server.", arabic),
-                color = Muted, fontSize = 12.sp
-            )
+            Text(label(
+                "يتم إنشاء جلسة ضيف تلقائيًا عند الحاجة، وتُحفظ رموز الجلسة مشفرة باستخدام Android Keystore.",
+                "A guest session is created automatically when needed. Session tokens are encrypted with Android Keystore.",
+                arabic
+            ), color = Muted, fontSize = 13.sp)
+            Text(label(
+                "ربط البريد الإلكتروني وكلمة المرور وتسجيل الدخول الدائم واستعادة الحساب على جهاز آخر لم تُضف بعد.",
+                "Email/password linking, permanent sign-in and account recovery on another device are not available yet.",
+                arabic
+            ), color = Muted, fontSize = 12.sp)
         }
     }
 }
