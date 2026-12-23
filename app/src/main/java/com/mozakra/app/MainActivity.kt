@@ -4275,7 +4275,7 @@ private fun ProfileScreen(arabic: Boolean) {
             Text(label("دعوة الأصدقاء", "Invite friends", arabic),
                 color = White, fontWeight = FontWeight.Bold)
             Text(label(
-                "أنشئ كود دعوة وشاركه مع زملائك. كل حساب جديد يمكنه استخدام كود واحد فقط، ولا يمكن استخدام كودك على حسابك.",
+                "أنشئ كود دعوة وشاركه مع زملائك. كل حساب يمكنه استخدام كود واحد فقط، ولا يمكن استخدام كودك على حسابك.",
                 "Create an invite code and share it with classmates. Each account can redeem one code, and you cannot redeem your own code.",
                 arabic
             ), color = Muted, fontSize = 12.sp)
