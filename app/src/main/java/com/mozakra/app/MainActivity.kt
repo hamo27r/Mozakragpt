@@ -1857,6 +1857,38 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                     color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(label("معاينة من بداية الملف:", "Preview from the beginning:", arabic), color = Ice, fontSize = 11.sp)
                 Text(pdfText.take(1800), color = Muted, fontSize = 12.sp, maxLines = 9, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                OutlinedButton(
+                    onClick = {
+                        val languageResult = textToSpeech.setLanguage(if (arabic) Locale("ar") else Locale.US)
+                        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            textToSpeech.language = Locale.getDefault()
+                        }
+                        splitTextForSpeech(pdfText).forEachIndexed { index, chunk ->
+                            textToSpeech.speak(
+                                chunk,
+                                if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                                null,
+                                "mozakra-lecture-$index"
+                            )
+                        }
+                    },
+                    enabled = ttsReady && pdfText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Headphones, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("استمع للمحاضرة كاملة", "Listen to full lecture", arabic))
+                }
+                OutlinedButton(
+                    onClick = { textToSpeech.stop() },
+                    enabled = ttsReady && pdfText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.StopCircle, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("إيقاف الصوت", "Stop audio", arabic))
+                }
             }
             if (pdfError != null) {
                 Spacer(Modifier.height(8.dp))
