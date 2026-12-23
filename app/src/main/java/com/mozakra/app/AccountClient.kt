@@ -23,8 +23,11 @@ internal object AccountClient {
         return FirebaseAuth.getInstance()
     }
 
+    fun isConfigured(context: Context): Boolean = FirebaseApp.getApps(context).isNotEmpty()
+
     fun status(context: Context): AccountStatus? =
-        auth(context).currentUser?.let { AccountStatus(it.email, it.isAnonymous) }
+        if (!isConfigured(context)) null
+        else FirebaseAuth.getInstance().currentUser?.let { AccountStatus(it.email, it.isAnonymous) }
 
     suspend fun createAccount(context: Context, email: String, password: String) {
         require(email.trim().length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
