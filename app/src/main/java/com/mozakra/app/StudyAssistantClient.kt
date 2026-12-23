@@ -11,7 +11,8 @@ internal enum class StudyAssistantTask(val wireValue: String) {
     TUTOR("tutor"),
     SUMMARY("summary"),
     QUESTIONS("questions"),
-    EXAM_ANALYSIS("exam_analysis")
+    EXAM_ANALYSIS("exam_analysis"),
+    AUDIO_LESSON("audio_lesson")
 }
 
 internal data class StudyAssistantResponse(val answer: String)
