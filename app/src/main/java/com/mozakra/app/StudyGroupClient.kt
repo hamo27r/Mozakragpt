@@ -22,6 +22,21 @@ internal data class CreatedStudyGroup(
     val memberCount: Int
 )
 
+internal data class StudyGroupPost(
+    val postId: String,
+    val body: String,
+    val postType: String,
+    val authorName: String,
+    val createdAt: String
+)
+
+internal data class StudyGroupLeaderboardEntry(
+    val userId: String,
+    val displayName: String,
+    val points: Int,
+    val streak: Int
+)
+
 internal object StudyGroupClient {
     suspend fun create(context: Context, name: String, description: String = ""): CreatedStudyGroup {
         val cleanName = name.trim()
@@ -68,6 +83,76 @@ internal object StudyGroupClient {
                 description = item.optString("description", ""),
                 owner = item.optBoolean("owner", false),
                 memberCount = item.optInt("memberCount", 1)
+            )
+        }
+    }
+
+    suspend fun posts(context: Context, groupId: String): List<StudyGroupPost> {
+        requireValidGroupId(groupId)
+        val rows = call(
+            context,
+            JSONObject().put("action", "posts_list").put("groupId", groupId)
+        ).optJSONArray("posts") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { index ->
+            val item = rows.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("postId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            StudyGroupPost(
+                postId = id,
+                body = item.optString("body"),
+                postType = item.optString("postType", "note"),
+                authorName = item.optString("authorName", "Student"),
+                createdAt = item.optString("createdAt")
+            )
+        }
+    }
+
+    suspend fun createPost(context: Context, groupId: String, body: String): StudyGroupPost {
+        requireValidGroupId(groupId)
+        val cleanBody = body.trim()
+        require(cleanBody.length in 1..4000) { "Post must contain 1 to 4,000 characters." }
+        val result = call(
+            context,
+            JSONObject().put("action", "posts_create")
+                .put("groupId", groupId)
+                .put("body", cleanBody)
+                .put("postType", "note")
+        )
+        return StudyGroupPost(
+            postId = result.optString("postId"),
+            body = result.optString("body", cleanBody),
+            postType = result.optString("postType", "note"),
+            authorName = result.optString("authorName", "You"),
+            createdAt = result.optString("createdAt")
+        )
+    }
+
+    suspend fun recordActivity(context: Context, groupId: String, activityType: String): Boolean {
+        requireValidGroupId(groupId)
+        require(activityType in setOf("quiz", "flashcard", "focus", "note", "planner", "lecture")) {
+            "Unsupported study activity."
+        }
+        return call(
+            context,
+            JSONObject().put("action", "activity_record")
+                .put("groupId", groupId)
+                .put("activityType", activityType)
+        ).optBoolean("awarded", false)
+    }
+
+    suspend fun leaderboard(context: Context, groupId: String): List<StudyGroupLeaderboardEntry> {
+        requireValidGroupId(groupId)
+        val rows = call(
+            context,
+            JSONObject().put("action", "leaderboard").put("groupId", groupId)
+        ).optJSONArray("leaderboard") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { index ->
+            val item = rows.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("userId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            StudyGroupLeaderboardEntry(
+                userId = id,
+                displayName = item.optString("displayName", "Student"),
+                points = item.optInt("points", 0).coerceAtLeast(0),
+                streak = item.optInt("streak", 0).coerceAtLeast(0)
             )
         }
     }
