@@ -3861,6 +3861,7 @@ private fun ProfileScreen(arabic: Boolean) {
         busy = true
         error = null
         message = null
+        referralError = null
         scope.launch {
             runCatching { action() }
                 .onSuccess {
@@ -3973,7 +3974,12 @@ private fun ProfileScreen(arabic: Boolean) {
                 OutlinedButton(
                     onClick = {
                         runCatching { AccountClient.signOut(context) }
-                            .onSuccess { account = null; message = label("تم تسجيل الخروج.", "Signed out.", arabic) }
+                            .onSuccess {
+                                account = null
+                                ambassadorCode = null
+                                ambassadorReferrals = 0
+                                message = label("تم تسجيل الخروج.", "Signed out.", arabic)
+                            }
                             .onFailure { error = it.localizedMessage }
                     },
                     enabled = !busy,
