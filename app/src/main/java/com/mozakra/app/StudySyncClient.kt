@@ -114,6 +114,12 @@ internal object StudySyncClient {
         return snapshot.copy(updatedAtMillis = updatedAt)
     }
 
+    suspend fun deleteCloudData(context: Context): Boolean {
+        val result = awaitTask(functions(context).getHttpsCallable("deleteStudyData").call(emptyMap<String, Any>()))
+        val data = result.data as? Map<*, *> ?: error("Invalid cloud deletion response.")
+        return data["deleted"] as? Boolean ?: false
+    }
+
     private suspend fun <T> awaitTask(task: Task<T>): T =
         suspendCancellableCoroutine { continuation ->
             task.addOnSuccessListener { value ->
