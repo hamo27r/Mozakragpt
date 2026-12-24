@@ -36,6 +36,13 @@ create policy ambassador_referrals_server_only on public.ambassador_referrals
 create policy user_study_data_server_only on public.user_study_data
   for all to anon, authenticated using (false) with check (false);
 
+revoke all on public.profiles from public, anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+revoke all on public.study_groups, public.group_members, public.group_posts,
+  public.group_progress from public, anon, authenticated;
+grant all on public.study_groups, public.group_members, public.group_posts,
+  public.group_progress to service_role;
+
 revoke all on public.user_study_data, public.ai_usage_limits,
   public.ambassador_invites, public.ambassador_referrals
   from public, anon, authenticated;
