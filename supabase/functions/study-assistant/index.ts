@@ -149,9 +149,25 @@ Deno.serve(async (req: Request) => {
     return json(502, { error: "The AI provider could not complete this request. Please try again later." });
   }
 
+  const providerContentLength = Number(providerResponse.headers.get("content-length") ?? "0");
+  if (Number.isFinite(providerContentLength) && providerContentLength > 1_048_576) {
+    return json(502, { error: "The AI provider response was too large. Please try a shorter request." });
+  }
+
+  let providerBody: string;
+  try {
+    providerBody = await providerResponse.text();
+    if (new TextEncoder().encode(providerBody).byteLength > 1_048_576) {
+      return json(502, { error: "The AI provider response was too large. Please try a shorter request." });
+    }
+  } catch (error) {
+    console.error("OpenAI response could not be read:", error);
+    return json(502, { error: "The AI provider response could not be read. Please try again." });
+  }
+
   let result: unknown;
   try {
-    result = await providerResponse.json();
+    result = JSON.parse(providerBody);
   } catch (error) {
     console.error("OpenAI returned invalid JSON:", error);
     return json(502, { error: "The AI provider returned an invalid response. Please try again." });
