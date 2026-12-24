@@ -3478,19 +3478,24 @@ private fun AcademicProfileSettings(arabic: Boolean) {
 @Composable
 private fun LocalBackupSettings(arabic: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pendingBackup by remember { mutableStateOf<LocalBackupSnapshot?>(null) }
     var backupError by remember { mutableStateOf<String?>(null) }
+    var cloudSyncBusy by remember { mutableStateOf(false) }
+    var cloudSyncMessage by remember { mutableStateOf<String?>(null) }
+
+    fun createBackupJson(): String {
+        val stores = LocalBackupCodec.allowedStores.associateWith { name ->
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+        }
+        return LocalBackupCodec.encode(stores, LocalLectureLibrary.exportForBackup(context))
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
-            val result = runCatching {
-                val stores = LocalBackupCodec.allowedStores.associateWith { name ->
-                    context.getSharedPreferences(name, Context.MODE_PRIVATE).all
-                }
-                LocalBackupCodec.encode(stores, LocalLectureLibrary.exportForBackup(context))
-            }.mapCatching { json ->
+            val result = runCatching { createBackupJson() }.mapCatching { json ->
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                     it.write(json)
                 } ?: throw IllegalStateException("Could not open the selected file.")
@@ -3592,6 +3597,85 @@ private fun LocalBackupSettings(arabic: Boolean) {
             arabic
         ), color = Muted, fontSize = 11.sp)
         backupError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudSync, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("نسخة احتياطية سحابية", "Cloud backup", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label(
+                    "ارفع نسخة بياناتك إلى حسابك في Mozakra واستعدها على جهاز آخر. حد النسخة السحابية 5 ميجابايت.",
+                    "Store your study data in your Mozakra account and restore it on another device. Cloud backup limit: 5 MB.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    if (!cloudSyncBusy) {
+                        cloudSyncBusy = true
+                        cloudSyncMessage = null
+                        scope.launch {
+                            runCatching { StudySyncClient.push(context, createBackupJson()) }
+                                .onSuccess {
+                                    cloudSyncMessage = label("تم رفع النسخة السحابية بنجاح.", "Cloud backup uploaded successfully.", arabic)
+                                }
+                                .onFailure {
+                                    cloudSyncMessage = it.localizedMessage ?: label("تعذر رفع النسخة.", "Could not upload backup.", arabic)
+                                }
+                            cloudSyncBusy = false
+                        }
+                    }
+                },
+                enabled = !cloudSyncBusy,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.CloudUpload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("رفع", "Upload", arabic))
+            }
+            OutlinedButton(
+                onClick = {
+                    if (!cloudSyncBusy) {
+                        cloudSyncBusy = true
+                        cloudSyncMessage = null
+                        scope.launch {
+                            runCatching { StudySyncClient.pull(context) }
+                                .onSuccess { json ->
+                                    if (json == null) {
+                                        cloudSyncMessage = label("لا توجد نسخة سحابية محفوظة بعد.", "No cloud backup was found.", arabic)
+                                    } else {
+                                        runCatching { LocalBackupCodec.decode(json) }
+                                            .onSuccess {
+                                                pendingBackup = it
+                                                cloudSyncMessage = label("تم العثور على نسخة. راجع التأكيد قبل الاستعادة.", "Backup found. Review the confirmation before restoring.", arabic)
+                                            }
+                                            .onFailure {
+                                                cloudSyncMessage = it.localizedMessage ?: label("النسخة السحابية غير صالحة.", "Cloud backup is invalid.", arabic)
+                                            }
+                                    }
+                                }
+                                .onFailure {
+                                    cloudSyncMessage = it.localizedMessage ?: label("تعذر تحميل النسخة.", "Could not download backup.", arabic)
+                                }
+                            cloudSyncBusy = false
+                        }
+                    }
+                },
+                enabled = !cloudSyncBusy,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.CloudDownload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("استعادة", "Restore", arabic))
+            }
+        }
+        if (cloudSyncBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+        cloudSyncMessage?.let { Text(it, color = if (it.contains("تعذر") || it.contains("Could not")) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp) }
     }
 
     pendingBackup?.let { backup ->
