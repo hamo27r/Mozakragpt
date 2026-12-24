@@ -1018,23 +1018,62 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
                     animationSpec = MotionTokens.tabPuck(),
                     label = "exhale-tab-puck"
                 )
+                val lensVisibility by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = MotionTokens.tabPuck(),
+                    label = "exhale-tab-lens"
+                )
                 NavigationBarItem(
                     selected = selected,
                     onClick = { onNavigate(key) },
                     icon = {
-                        Icon(
-                            icon,
-                            contentDescription = title,
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
+                        Box(
+                            modifier = Modifier.size(width = 48.dp, height = 38.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (lensVisibility > 0.01f) {
+                                LiquidGlassSurface(
+                                    modifier = Modifier
+                                        .size(width = 46.dp, height = 36.dp)
+                                        .graphicsLayer {
+                                            alpha = lensVisibility
+                                            val scale = 0.86f + 0.14f * lensVisibility
+                                            scaleX = scale
+                                            scaleY = scale
+                                        },
+                                    shape = RoundedCornerShape(18.dp),
+                                    contentPadding = 0.dp,
+                                    materialRole = GlassRole.Lens
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            icon,
+                                            contentDescription = title,
+                                            tint = Ice,
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                        )
+                                    }
+                                }
+                            } else {
+                                Icon(
+                                    icon,
+                                    contentDescription = title,
+                                    tint = Muted,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                                )
                             }
-                        )
+                        }
                     },
                     label = { Text(title, fontSize = 10.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Ice, selectedTextColor = Ice,
-                        indicatorColor = Ice.copy(.13f),
+                        indicatorColor = Color.Transparent,
                         unselectedIconColor = Muted, unselectedTextColor = Muted
                     )
                 )
