@@ -3607,8 +3607,8 @@ private fun LocalBackupSettings(arabic: Boolean) {
                 Text(label("نسخة احتياطية سحابية", "Cloud backup", arabic),
                     color = White, fontWeight = FontWeight.Bold)
                 Text(label(
-                    "ارفع نسخة بياناتك إلى حسابك في Mozakra واستعدها على جهاز آخر. حد النسخة السحابية 5 ميجابايت.",
-                    "Store your study data in your Mozakra account and restore it on another device. Cloud backup limit: 5 MB.",
+                    "احفظ بيانات مذاكرتك على السحابة المرتبطة بجلسة حسابك الحالية، واستعدها عند الحاجة. حد النسخة السحابية 5 ميجابايت.",
+                    "Save your study data to the cloud under your current account session and restore it later. Cloud backup limit: 5 MB.",
                     arabic
                 ), color = Muted, fontSize = 12.sp)
             }
