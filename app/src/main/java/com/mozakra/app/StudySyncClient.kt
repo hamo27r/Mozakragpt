@@ -9,7 +9,7 @@ internal object StudySyncClient {
     suspend fun push(context: Context, backupJson: String): String {
         val bytes = backupJson.toByteArray(Charsets.UTF_8)
         require(bytes.size in 2..MAX_CLOUD_BACKUP_BYTES) {
-            "النسخة السحابية يجب ألا تتجاوز 5 ميجابايت."
+            "حجم النسخة السحابية أكبر من 5 ميجابايت. صدّر نسخة محلية كاملة إذا أردت حفظ مكتبة المحاضرات الكبيرة."
         }
         val payload = JSONObject(backupJson)
         val response = SupabaseFunctionClient.post(
