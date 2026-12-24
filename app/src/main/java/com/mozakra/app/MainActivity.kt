@@ -3822,7 +3822,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
                         if (count < 0) break
                         total += count
                         require(total <= LocalBackupCodec.MAX_BACKUP_BYTES) {
-                            "Backup is larger than the 5 MB safety limit."
+                            "Backup is larger than the 25 MB local backup limit."
                         }
                         output.write(buffer, 0, count)
                     }
