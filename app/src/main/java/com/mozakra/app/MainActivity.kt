@@ -6,6 +6,7 @@ import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
 import com.mozakra.app.ui.glass.material.GlassRole
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
+import androidx.compose.ui.graphics.layer.drawLayer
 import com.mozakra.app.ui.motion.MotionTokens
 import androidx.compose.animation.core.animateFloatAsState
 
@@ -582,7 +583,12 @@ private fun MozakraApp() {
             // behind each surface instead of rendering a translucent flat tint.
             val glassBackdrop = rememberLayerBackdrop()
             // The dock samples the actual page content, while page panels keep the clean ambient source.
-            val pageBackdrop = rememberLayerBackdrop()
+            val pageBackdrop = rememberLayerBackdrop {
+                // Composite the ambient artwork with the page subtree before glass samples it.
+                // Without this base layer, transparent gaps in the page are sampled as empty pixels.
+                drawLayer(glassBackdrop.graphicsLayer)
+                drawContent()
+            }
             Box(Modifier.fillMaxSize().background(Night)) {
                 Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
                     AmbientBackdrop()
