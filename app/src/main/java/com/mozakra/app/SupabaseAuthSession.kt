@@ -88,11 +88,13 @@ internal object SupabaseAuthSession {
             val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             val response = runCatching { JSONObject(responseText) }.getOrNull()
             if (status !in 200..299) {
-                val message = response?.optString("msg")
-                    ?.ifBlank { response.optString("message") }
-                    ?.ifBlank { response.optString("error_description") }
+                val serverMessage = response?.let { body ->
+                    body.optString("msg")
+                        .ifBlank { body.optString("message") }
+                        .ifBlank { body.optString("error_description") }
+                }.orEmpty()
                 throw IllegalStateException(
-                    message?.takeIf { it.isNotBlank() } ?: "Could not link this account (HTTP $status)."
+                    serverMessage.ifBlank { "Could not link this account (HTTP $status)." }
                 )
             }
             val user = response?.optJSONObject("user") ?: response
