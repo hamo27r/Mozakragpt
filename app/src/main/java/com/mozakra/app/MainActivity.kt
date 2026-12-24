@@ -3886,7 +3886,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
                 label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
-                label("الملاحظات والخطط والبطاقات محفوظة محليًا على هذا الجهاز. تسجيل الدخول والمزامنة السحابية غير مفعّلين.", "Notes, plans and flashcards are stored locally on this device. Sign-in and cloud sync are not enabled.", arabic)),
+                label("بيانات المذاكرة محفوظة محليًا، ويمكنك إنشاء نسخة احتياطية سحابية يدويًا مرتبطة بجلسة حسابك الحالية. تسجيل الدخول الدائم بالبريد غير مفعّل بعد.", "Study data is stored locally, and you can create a manual cloud backup linked to your current app session. Permanent email sign-in is not enabled yet.", arabic)),
             Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
                 label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
         ).forEach { (icon, title, description) ->
