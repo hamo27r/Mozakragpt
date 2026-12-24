@@ -2,6 +2,7 @@ package com.mozakra.app
 
 import android.content.Context
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +10,9 @@ import kotlinx.coroutines.withContext
 
 /** Shared authenticated REST transport for Supabase Edge Functions. */
 internal object SupabaseFunctionClient {
+    // Cloud sync can return a backup close to its 5 MiB payload limit plus JSON envelope.
+    private const val MAX_RESPONSE_BYTES = 6 * 1024 * 1024
+
     suspend fun post(
         context: Context,
         functionName: String,
@@ -34,7 +38,25 @@ internal object SupabaseFunctionClient {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val declaredLength = connection.getHeaderFieldLong("Content-Length", -1L)
+            check(declaredLength <= MAX_RESPONSE_BYTES) {
+                "استجابة الخادم أكبر من الحد الآمن المسموح."
+            }
+            val text = stream?.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    check(total <= MAX_RESPONSE_BYTES) {
+                        "استجابة الخادم أكبر من الحد الآمن المسموح."
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.toString(Charsets.UTF_8.name())
+            }.orEmpty()
             val response = runCatching { JSONObject(text) }.getOrNull()
             if (status !in 200..299) {
                 val message = response?.optString("error")?.takeIf { it.isNotBlank() }
