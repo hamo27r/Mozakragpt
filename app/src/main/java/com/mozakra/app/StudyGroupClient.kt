@@ -1,13 +1,8 @@
 package com.mozakra.app
 
 import android.content.Context
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.functions.FirebaseFunctions
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import com.google.android.gms.tasks.Task
+import org.json.JSONArray
+import org.json.JSONObject
 
 internal data class StudyGroupSummary(
     val groupId: String,
@@ -24,84 +19,180 @@ internal data class CreatedStudyGroup(
     val memberCount: Int
 )
 
+internal data class StudyGroupPost(
+    val postId: String,
+    val body: String,
+    val postType: String,
+    val authorName: String,
+    val createdAt: String
+)
+
+internal data class StudyGroupLeaderboardEntry(
+    val userId: String,
+    val displayName: String,
+    val points: Int,
+    val streak: Int,
+    val lastActivityDay: String?
+)
+
 internal object StudyGroupClient {
-    private fun functions(context: Context): FirebaseFunctions {
-        check(FirebaseApp.getApps(context).isNotEmpty()) {
-            "Study groups are not configured yet. Add the Firebase project configuration first."
+    private suspend fun call(
+        context: Context,
+        action: String,
+        values: JSONObject = JSONObject()
+    ): JSONObject {
+        val payload = JSONObject().put("action", action)
+        val keys = values.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            payload.put(key, values.get(key))
         }
-        return FirebaseFunctions.getInstance("us-central1")
+        return SupabaseFunctionClient.post(context, "study-groups", payload)
     }
 
-    private suspend fun ensureSignedIn(context: Context) {
-        check(FirebaseApp.getApps(context).isNotEmpty()) {
-            "Study groups are not configured yet. Add the Firebase project configuration first."
-        }
-        val auth = FirebaseAuth.getInstance()
-        if (auth.currentUser == null) awaitTask(auth.signInAnonymously())
-        check(auth.currentUser != null) { "Could not establish a secure study session." }
-    }
-
-    suspend fun create(context: Context, name: String, description: String = ""): CreatedStudyGroup {
+    suspend fun create(
+        context: Context,
+        name: String,
+        description: String = ""
+    ): CreatedStudyGroup {
         require(name.trim().length in 3..60) { "Group name must contain 3 to 60 characters." }
         require(description.length <= 300) { "Group description is too long." }
-        ensureSignedIn(context)
-        val result = awaitTask(functions(context).getHttpsCallable("createStudyGroup").call(
-            mapOf("name" to name.trim(), "description" to description.trim())
-        ))
-        val data = result.data as? Map<*, *> ?: error("Invalid group response.")
+        val data = call(
+            context,
+            "create",
+            JSONObject().put("name", name.trim()).put("description", description.trim())
+        )
         return CreatedStudyGroup(
-            groupId = data["groupId"] as? String ?: error("Missing group ID."),
-            name = data["name"] as? String ?: name.trim(),
-            inviteCode = data["inviteCode"] as? String ?: error("Missing invite code."),
-            memberCount = (data["memberCount"] as? Number)?.toInt() ?: 1
+            groupId = data.optString("groupId").takeIf { it.isNotBlank() }
+                ?: error("Missing group ID."),
+            name = data.optString("name", name.trim()),
+            inviteCode = data.optString("inviteCode").takeIf { it.isNotBlank() }
+                ?: error("Missing invite code."),
+            memberCount = data.optInt("memberCount", 1)
         )
     }
 
     suspend fun join(context: Context, inviteCode: String): Boolean {
         val normalized = inviteCode.filterNot(Char::isWhitespace).uppercase()
-        require(normalized.matches(Regex("[A-F0-9]{12}"))) { "Enter the 12-character invite code." }
-        ensureSignedIn(context)
-        val result = awaitTask(functions(context).getHttpsCallable("joinStudyGroup").call(
-            mapOf("inviteCode" to normalized)
-        ))
-        val data = result.data as? Map<*, *> ?: error("Invalid join response.")
-        return data["joined"] as? Boolean ?: false
+        require(normalized.matches(Regex("[A-F0-9]{12}"))) {
+            "Enter the 12-character invite code."
+        }
+        val data = call(context, "join", JSONObject().put("inviteCode", normalized))
+        return data.optBoolean("joined", false)
     }
 
     suspend fun list(context: Context): List<StudyGroupSummary> {
-        ensureSignedIn(context)
-        val result = awaitTask(functions(context).getHttpsCallable("listMyStudyGroups").call(emptyMap<String, Any>()))
-        val data = result.data as? Map<*, *> ?: error("Invalid groups response.")
-        val rows = data["groups"] as? List<*> ?: emptyList<Any>()
-        return rows.mapNotNull { row ->
-            val item = row as? Map<*, *> ?: return@mapNotNull null
-            val id = item["groupId"] as? String ?: return@mapNotNull null
-            StudyGroupSummary(
-                groupId = id,
-                name = item["name"] as? String ?: "Study group",
-                description = item["description"] as? String ?: "",
-                owner = item["owner"] as? Boolean ?: false,
-                memberCount = (item["memberCount"] as? Number)?.toInt() ?: 1
-            )
+        val rows = call(context, "list").optJSONArray("groups") ?: JSONArray()
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val item = rows.optJSONObject(index) ?: continue
+                val id = item.optString("groupId").takeIf { it.isNotBlank() } ?: continue
+                add(
+                    StudyGroupSummary(
+                        groupId = id,
+                        name = item.optString("name", "Study group"),
+                        description = item.optString("description"),
+                        owner = item.optBoolean("owner", false),
+                        memberCount = item.optInt("memberCount", 1)
+                    )
+                )
+            }
         }
     }
 
     suspend fun leave(context: Context, groupId: String) {
-        ensureSignedIn(context)
-        awaitTask(functions(context).getHttpsCallable("leaveStudyGroup").call(mapOf("groupId" to groupId)))
+        call(context, "leave", JSONObject().put("groupId", groupId))
     }
 
     suspend fun close(context: Context, groupId: String) {
-        ensureSignedIn(context)
-        awaitTask(functions(context).getHttpsCallable("closeStudyGroup").call(mapOf("groupId" to groupId)))
+        call(context, "close", JSONObject().put("groupId", groupId))
     }
 
-    private suspend fun <T> awaitTask(task: Task<T>): T =
-        suspendCancellableCoroutine { continuation ->
-            task.addOnSuccessListener { value ->
-                if (continuation.isActive) continuation.resume(value)
-            }.addOnFailureListener { error ->
-                if (continuation.isActive) continuation.resumeWithException(error)
+    suspend fun posts(context: Context, groupId: String): List<StudyGroupPost> {
+        val rows = call(context, "posts_list", JSONObject().put("groupId", groupId))
+            .optJSONArray("posts") ?: JSONArray()
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val item = rows.optJSONObject(index) ?: continue
+                val id = item.optString("postId").takeIf { it.isNotBlank() } ?: continue
+                add(
+                    StudyGroupPost(
+                        postId = id,
+                        body = item.optString("body"),
+                        postType = item.optString("postType", "note"),
+                        authorName = item.optString("authorName", "Student"),
+                        createdAt = item.optString("createdAt")
+                    )
+                )
             }
         }
+    }
+
+    suspend fun createPost(
+        context: Context,
+        groupId: String,
+        body: String,
+        announcement: Boolean = false
+    ) {
+        require(body.trim().length in 1..4000) { "Post must contain 1 to 4,000 characters." }
+        call(
+            context,
+            "posts_create",
+            JSONObject()
+                .put("groupId", groupId)
+                .put("body", body.trim())
+                .put("postType", if (announcement) "announcement" else "note")
+        )
+    }
+
+    suspend fun reportPost(
+        context: Context,
+        postId: String,
+        reason: String,
+        details: String = ""
+    ) {
+        require(reason in setOf("spam", "harassment", "unsafe", "misinformation", "other")) {
+            "Choose a valid report reason."
+        }
+        require(details.length <= 500) { "Report details must be 500 characters or fewer." }
+        call(
+            context,
+            "posts_report",
+            JSONObject().put("postId", postId).put("reason", reason).put("details", details)
+        )
+    }
+
+    suspend fun recordActivity(context: Context, groupId: String, activityType: String) {
+        require(activityType in setOf("quiz", "flashcard", "focus", "note", "planner", "lecture")) {
+            "Unsupported study activity."
+        }
+        call(
+            context,
+            "activity_record",
+            JSONObject().put("groupId", groupId).put("activityType", activityType)
+        )
+    }
+
+    suspend fun leaderboard(
+        context: Context,
+        groupId: String
+    ): List<StudyGroupLeaderboardEntry> {
+        val rows = call(context, "leaderboard", JSONObject().put("groupId", groupId))
+            .optJSONArray("leaderboard") ?: JSONArray()
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val item = rows.optJSONObject(index) ?: continue
+                val id = item.optString("userId").takeIf { it.isNotBlank() } ?: continue
+                add(
+                    StudyGroupLeaderboardEntry(
+                        userId = id,
+                        displayName = item.optString("displayName", "Student"),
+                        points = item.optInt("points"),
+                        streak = item.optInt("streak"),
+                        lastActivityDay = item.optString("lastActivityDay").takeIf { it.isNotBlank() && it != "null" }
+                    )
+                )
+            }
+        }
+    }
 }

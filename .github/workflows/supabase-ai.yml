@@ -1,0 +1,34 @@
+name: Supabase AI backend checks
+on:
+  pull_request:
+    branches: [ "feature/liquid-glass-foundation" ]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-ai.yml"
+  push:
+    branches: [ "feat/supabase-ai-backend" ]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-ai.yml"
+permissions:
+  contents: read
+jobs:
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check every Edge Function
+        shell: bash
+        run: |
+          set -euo pipefail
+          for function in supabase/functions/*/index.ts; do
+            config="$(dirname "$function")/deno.json"
+            if [ -f "$config" ]; then
+              deno check --config "$config" "$function"
+            else
+              deno check "$function"
+            fi
+          done

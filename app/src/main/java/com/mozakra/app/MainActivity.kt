@@ -28,6 +28,9 @@ import android.content.Intent
 import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -91,13 +94,24 @@ private val White = Color(0xFFF5F8FF)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
-private fun recordStudyActivity(context: Context) {
+private fun recordStudyActivity(context: Context, activityType: String) {
     val prefs = context.getSharedPreferences("study_community", Context.MODE_PRIVATE)
     val today = java.time.LocalDate.now().toEpochDay()
     val existing = prefs.getStringSet("activity_days", emptySet())
         ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
     val updated = StudyActivityTracker.recordDay(existing, today)
     prefs.edit().putStringSet("activity_days", updated.map { it.toString() }.toSet()).apply()
+
+    // Sync points only after the student has explicitly joined or created a cloud group.
+    if (prefs.getBoolean("cloud_group_sync_enabled", false)) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                StudyGroupClient.list(context.applicationContext).forEach { group ->
+                    StudyGroupClient.recordActivity(context.applicationContext, group.groupId, activityType)
+                }
+            }
+        }
+    }
 }
 
 private fun loadTopicPerformance(prefs: android.content.SharedPreferences): Map<String, TopicPerformance> =
@@ -526,9 +540,20 @@ private fun MozakraApp() {
                         } else null
                     }
             }.getOrNull()
-            selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-image"
+            val imageTitle = displayName?.takeIf { it.isNotBlank() } ?: "study-image"
+            selectedPdf = imageTitle
             Thread {
                 val result = runCatching { extractImageText(context.applicationContext, uri) }
+                val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
+                    runCatching {
+                        LocalLectureLibrary.save(
+                            context.applicationContext,
+                            imageTitle,
+                            readResult.text,
+                            context.contentResolver.getType(uri) ?: "image/*"
+                        )
+                    }.exceptionOrNull()?.localizedMessage
+                }
                 Handler(Looper.getMainLooper()).post {
                     pdfLoading = false
                     result.onSuccess { readResult ->
@@ -537,6 +562,9 @@ private fun MozakraApp() {
                             pdfError = "لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح."
                         } else if (readResult.ocrUnavailable) {
                             pdfError = "تم استخراج النص المتاح، لكن قد لا يكون OCR العربي جاهزًا بعد."
+                        }
+                        if (librarySaveError != null) {
+                            pdfError = listOfNotNull(pdfError, "Library save: $librarySaveError").joinToString("\n")
                         }
                     }.onFailure { pdfError = it.localizedMessage ?: "Could not read this image." }
                 }
@@ -668,7 +696,7 @@ private fun MozakraApp() {
                                 { showFlashAnswer = !showFlashAnswer },
                                 { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false },
                                 { intervalMillis ->
-                                    recordStudyActivity(context)
+                                    recordStudyActivity(context, "flashcard")
                                     val dueAt = System.currentTimeMillis() + intervalMillis
                                     reviewPrefs.edit().putLong("due_$flashIndex", dueAt).apply()
                                     flashDueTimes = flashDueTimes + (flashIndex to dueAt)
@@ -714,7 +742,7 @@ private fun MozakraApp() {
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
-                                        recordStudyActivity(context)
+                                        recordStudyActivity(context, "quiz")
                                         val questionId = quizOrder[quizIndex]
                                         val currentQuestion = activeQuizQuestions[questionId]
                                         val wasCorrect = quizAnswer == currentQuestion.correctIndex
@@ -783,7 +811,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
                                 onToggle = { task, checked ->
-                                    if (checked) recordStudyActivity(context)
+                                    if (checked) recordStudyActivity(context, "planner")
                                     completedTasks = if (checked) completedTasks + task else completedTasks - task
                                     plannerPrefs.edit().putStringSet("completed", completedTasks).apply()
                                 },
@@ -819,7 +847,7 @@ private fun MozakraApp() {
                                 chatSent,
                                 {
                                     if (!pdfAiBusy) {
-                                        recordStudyActivity(context)
+                                        recordStudyActivity(context, "lecture")
                                         pdfAiBusy = true
                                         pdfAiError = null
                                         coroutineScope.launch {
@@ -2474,7 +2502,7 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
                 ).forEach { (rating, grade, tint) ->
                     OutlinedButton(
                         onClick = {
-                            recordStudyActivity(context)
+                            recordStudyActivity(context, "flashcard")
                             val updated = cards.toMutableList()
                             val schedule = SpacedRepetition.schedule(
                                 rating = grade,
@@ -2642,7 +2670,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
     }
 
     fun finishSession() {
-        recordStudyActivity(context)
+        recordStudyActivity(context, "focus")
         isRunning = false
         endAtMillis = 0L
         sessions += 1
@@ -2805,6 +2833,15 @@ private fun GroupsScreen(arabic: Boolean) {
     var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var inviteToShare by remember { mutableStateOf<String?>(null) }
+    var selectedGroup by remember { mutableStateOf<StudyGroupSummary?>(null) }
+    var groupPosts by remember { mutableStateOf(emptyList<StudyGroupPost>()) }
+    var groupLeaderboard by remember { mutableStateOf(emptyList<StudyGroupLeaderboardEntry>()) }
+    var postDraft by remember { mutableStateOf("") }
+    var detailsBusy by remember { mutableStateOf(false) }
+    var reportTarget by remember { mutableStateOf<StudyGroupPost?>(null) }
+    var reportReason by remember { mutableStateOf("spam") }
+    var reportDetails by remember { mutableStateOf("") }
+    var reportBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     fun refreshGroups() {
@@ -2816,6 +2853,24 @@ private fun GroupsScreen(arabic: Boolean) {
                 .onSuccess { myGroups = it }
                 .onFailure { groupError = it.localizedMessage ?: "Could not load your study groups." }
             busy = false
+        }
+    }
+
+    fun openGroup(group: StudyGroupSummary) {
+        selectedGroup = group
+        groupPosts = emptyList()
+        groupLeaderboard = emptyList()
+        detailsBusy = true
+        scope.launch {
+            val postsResult = runCatching { StudyGroupClient.posts(context, group.groupId) }
+            val leaderboardResult = runCatching { StudyGroupClient.leaderboard(context, group.groupId) }
+            if (selectedGroup?.groupId == group.groupId) {
+                postsResult.onSuccess { groupPosts = it }
+                    .onFailure { groupError = it.localizedMessage ?: "Could not load group posts." }
+                leaderboardResult.onSuccess { groupLeaderboard = it }
+                    .onFailure { groupError = it.localizedMessage ?: "Could not load the leaderboard." }
+            }
+            detailsBusy = false
         }
     }
 
@@ -2843,6 +2898,7 @@ private fun GroupsScreen(arabic: Boolean) {
                         scope.launch {
                             runCatching { StudyGroupClient.create(context, groupName) }
                                 .onSuccess { created ->
+                                    prefs.edit().putBoolean("cloud_group_sync_enabled", true).apply()
                                     groupName = ""
                                     inviteToShare = created.inviteCode
                                     myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
@@ -2872,6 +2928,7 @@ private fun GroupsScreen(arabic: Boolean) {
                         scope.launch {
                             runCatching { StudyGroupClient.join(context, inviteCode) }
                                 .onSuccess {
+                                    prefs.edit().putBoolean("cloud_group_sync_enabled", true).apply()
                                     inviteCode = ""
                                     myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
                                 }
@@ -2917,6 +2974,15 @@ private fun GroupsScreen(arabic: Boolean) {
                 if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
                 Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
                 OutlinedButton(
+                    onClick = { openGroup(group) },
+                    enabled = !detailsBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Forum, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("فتح المجموعة", "Open group", arabic))
+                }
+                OutlinedButton(
                     onClick = {
                         if (!busy) {
                             busy = true
@@ -2940,6 +3006,185 @@ private fun GroupsScreen(arabic: Boolean) {
                 }
             }
         }
+        selectedGroup?.let { group ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                    IconButton(onClick = { selectedGroup = null }) {
+                        Icon(Icons.Rounded.Close, contentDescription = label("إغلاق", "Close", arabic), tint = Muted)
+                    }
+                }
+                Text(
+                    label("منشورات المجموعة", "Group feed", arabic),
+                    color = Aqua, fontWeight = FontWeight.SemiBold
+                )
+                OutlinedTextField(
+                    value = postDraft,
+                    onValueChange = { postDraft = it.take(4000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(label("اكتب ملاحظة للمجموعة", "Write a group post", arabic)) },
+                    minLines = 2,
+                    maxLines = 5
+                )
+                Button(
+                    onClick = {
+                        if (!busy && postDraft.isNotBlank()) {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    StudyGroupClient.createPost(context, group.groupId, postDraft)
+                                    StudyGroupClient.posts(context, group.groupId)
+                                }.onSuccess {
+                                    groupPosts = it
+                                    postDraft = ""
+                                }.onFailure {
+                                    groupError = it.localizedMessage ?: "Could not publish your post."
+                                }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = postDraft.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Send, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("نشر", "Post", arabic))
+                }
+                OutlinedButton(
+                    onClick = { openGroup(group) },
+                    enabled = !detailsBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Refresh, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("تحديث المنشورات والترتيب", "Refresh feed and leaderboard", arabic))
+                }
+                if (detailsBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+                if (groupPosts.isEmpty() && !detailsBusy) {
+                    Text(
+                        label("لا توجد منشورات بعد. ابدأ أول نقاش في المجموعة.", "No posts yet. Start the first discussion.", arabic),
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
+                groupPosts.forEach { post ->
+                    GlassPanel(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(post.authorName, color = Mint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            if (post.postType == "announcement") {
+                                Text(label("إعلان", "Announcement", arabic), color = Violet, fontSize = 11.sp)
+                            }
+                        }
+                        Text(post.body, color = White, fontSize = 14.sp)
+                        if (post.createdAt.isNotBlank()) {
+                            Text(post.createdAt, color = Muted, fontSize = 10.sp)
+                        }
+                        TextButton(
+                            onClick = {
+                                reportTarget = post
+                                reportReason = "spam"
+                                reportDetails = ""
+                            },
+                            enabled = !reportBusy
+                        ) {
+                            Text(label("إبلاغ عن المنشور", "Report post", arabic), color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+                Divider(color = Color.White.copy(alpha = .12f))
+                Text(label("لوحة الصدارة", "Leaderboard", arabic), color = Aqua, fontWeight = FontWeight.SemiBold)
+                if (groupLeaderboard.isEmpty() && !detailsBusy) {
+                    Text(label("لم يتم تسجيل نقاط بعد.", "No points recorded yet.", arabic), color = Muted, fontSize = 12.sp)
+                }
+                groupLeaderboard.forEachIndexed { index, entry ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${index + 1}. ${entry.displayName}", color = White, fontSize = 13.sp)
+                        Text("${entry.points} pts · ${entry.streak} days", color = Mint, fontSize = 12.sp)
+                    }
+                }
+                if (groupError != null) Text(groupError!!, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+        }
+
+        reportTarget?.let { post ->
+            AlertDialog(
+                onDismissRequest = { if (!reportBusy) reportTarget = null },
+                title = { Text(label("الإبلاغ عن منشور", "Report post", arabic)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            label("اختر سبب البلاغ:", "Choose a reason:", arabic),
+                            color = Muted,
+                            fontSize = 12.sp
+                        )
+                        listOf(
+                            "spam" to label("رسائل مزعجة", "Spam", arabic),
+                            "harassment" to label("مضايقة أو إساءة", "Harassment", arabic),
+                            "unsafe" to label("محتوى غير آمن", "Unsafe content", arabic),
+                            "misinformation" to label("معلومات مضللة", "Misinformation", arabic),
+                            "other" to label("سبب آخر", "Other", arabic)
+                        ).forEach { (value, title) ->
+                            TextButton(
+                                onClick = { reportReason = value },
+                                enabled = !reportBusy
+                            ) {
+                                Text(
+                                    (if (reportReason == value) "✓ " else "") + title,
+                                    color = if (reportReason == value) Aqua else White
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = reportDetails,
+                            onValueChange = { reportDetails = it.take(500) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(label("تفاصيل إضافية (اختياري)", "Additional details (optional)", arabic)) },
+                            minLines = 2,
+                            maxLines = 4
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !reportBusy,
+                        onClick = {
+                            reportBusy = true
+                            scope.launch {
+                                runCatching {
+                                    StudyGroupClient.reportPost(context, post.postId, reportReason, reportDetails)
+                                }.onSuccess {
+                                    groupError = label("تم إرسال البلاغ للمراجعة.", "Report submitted for review.", arabic)
+                                    reportTarget = null
+                                    reportDetails = ""
+                                }.onFailure {
+                                    groupError = it.localizedMessage ?: label("تعذر إرسال البلاغ.", "Could not submit report.", arabic)
+                                }
+                                reportBusy = false
+                            }
+                        }
+                    ) { Text(label("إرسال البلاغ", "Submit report", arabic)) }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !reportBusy,
+                        onClick = { reportTarget = null }
+                    ) { Text(label("إلغاء", "Cancel", arabic)) }
+                }
+            )
+        }
+
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -3063,7 +3308,7 @@ private fun NotesScreen(arabic: Boolean) {
             array.put(JSONObject().put("title", note.title).put("body", note.body))
         }
         prefs.edit().putString("notes", array.toString()).apply()
-        if (updated.size > notes.size) recordStudyActivity(context)
+        if (updated.size > notes.size) recordStudyActivity(context, "note")
         notes = updated
     }
 
@@ -3314,19 +3559,24 @@ private fun AcademicProfileSettings(arabic: Boolean) {
 @Composable
 private fun LocalBackupSettings(arabic: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pendingBackup by remember { mutableStateOf<LocalBackupSnapshot?>(null) }
     var backupError by remember { mutableStateOf<String?>(null) }
+    var cloudSyncBusy by remember { mutableStateOf(false) }
+    var cloudSyncMessage by remember { mutableStateOf<String?>(null) }
+
+    fun createBackupJson(): String {
+        val stores = LocalBackupCodec.allowedStores.associateWith { name ->
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+        }
+        return LocalBackupCodec.encode(stores, LocalLectureLibrary.exportForBackup(context))
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
-            val result = runCatching {
-                val stores = LocalBackupCodec.allowedStores.associateWith { name ->
-                    context.getSharedPreferences(name, Context.MODE_PRIVATE).all
-                }
-                LocalBackupCodec.encode(stores, LocalLectureLibrary.exportForBackup(context))
-            }.mapCatching { json ->
+            val result = runCatching { createBackupJson() }.mapCatching { json ->
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                     it.write(json)
                 } ?: throw IllegalStateException("Could not open the selected file.")
@@ -3428,6 +3678,85 @@ private fun LocalBackupSettings(arabic: Boolean) {
             arabic
         ), color = Muted, fontSize = 11.sp)
         backupError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudSync, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("نسخة احتياطية سحابية", "Cloud backup", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label(
+                    "احفظ بيانات مذاكرتك على السحابة المرتبطة بجلسة حسابك الحالية، واستعدها عند الحاجة. حد النسخة السحابية 5 ميجابايت.",
+                    "Save your study data to the cloud under your current account session and restore it later. Cloud backup limit: 5 MB.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    if (!cloudSyncBusy) {
+                        cloudSyncBusy = true
+                        cloudSyncMessage = null
+                        scope.launch {
+                            runCatching { StudySyncClient.push(context, createBackupJson()) }
+                                .onSuccess {
+                                    cloudSyncMessage = label("تم رفع النسخة السحابية بنجاح.", "Cloud backup uploaded successfully.", arabic)
+                                }
+                                .onFailure {
+                                    cloudSyncMessage = it.localizedMessage ?: label("تعذر رفع النسخة.", "Could not upload backup.", arabic)
+                                }
+                            cloudSyncBusy = false
+                        }
+                    }
+                },
+                enabled = !cloudSyncBusy,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.CloudUpload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("رفع", "Upload", arabic))
+            }
+            OutlinedButton(
+                onClick = {
+                    if (!cloudSyncBusy) {
+                        cloudSyncBusy = true
+                        cloudSyncMessage = null
+                        scope.launch {
+                            runCatching { StudySyncClient.pull(context) }
+                                .onSuccess { json ->
+                                    if (json == null) {
+                                        cloudSyncMessage = label("لا توجد نسخة سحابية محفوظة بعد.", "No cloud backup was found.", arabic)
+                                    } else {
+                                        runCatching { LocalBackupCodec.decode(json) }
+                                            .onSuccess {
+                                                pendingBackup = it
+                                                cloudSyncMessage = label("تم العثور على نسخة. راجع التأكيد قبل الاستعادة.", "Backup found. Review the confirmation before restoring.", arabic)
+                                            }
+                                            .onFailure {
+                                                cloudSyncMessage = it.localizedMessage ?: label("النسخة السحابية غير صالحة.", "Cloud backup is invalid.", arabic)
+                                            }
+                                    }
+                                }
+                                .onFailure {
+                                    cloudSyncMessage = it.localizedMessage ?: label("تعذر تحميل النسخة.", "Could not download backup.", arabic)
+                                }
+                            cloudSyncBusy = false
+                        }
+                    }
+                },
+                enabled = !cloudSyncBusy,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.CloudDownload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("استعادة", "Restore", arabic))
+            }
+        }
+        if (cloudSyncBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+        cloudSyncMessage?.let { Text(it, color = if (it.contains("تعذر") || it.contains("Could not")) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp) }
     }
 
     pendingBackup?.let { backup ->
@@ -3638,7 +3967,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
                 label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
-                label("الملاحظات والخطط والبطاقات محفوظة محليًا على هذا الجهاز. تسجيل الدخول والمزامنة السحابية غير مفعّلين.", "Notes, plans and flashcards are stored locally on this device. Sign-in and cloud sync are not enabled.", arabic)),
+                label("بيانات المذاكرة محفوظة محليًا، ويمكنك إنشاء نسخة احتياطية سحابية يدويًا مرتبطة بجلسة حسابك الحالية. تسجيل الدخول الدائم بالبريد غير مفعّل بعد.", "Study data is stored locally, and you can create a manual cloud backup linked to your current app session. Permanent email sign-in is not enabled yet.", arabic)),
             Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
                 label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
         ).forEach { (icon, title, description) ->
@@ -3671,6 +4000,26 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
 
 @Composable
 private fun ProfileScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var displayName by remember { mutableStateOf("") }
+    var isAnonymous by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var profileMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        busy = true
+        runCatching { UserProfileClient.get(context) }
+            .onSuccess {
+                displayName = it.displayName
+                isAnonymous = it.isAnonymous
+            }
+            .onFailure {
+                profileMessage = it.localizedMessage ?: label("تعذر تحميل الحساب.", "Could not load your account.", arabic)
+            }
+        busy = false
+    }
+
     ScreenColumn {
         Box(Modifier.size(78.dp).clip(CircleShape)
             .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.4f)))),
@@ -3680,15 +4029,60 @@ private fun ProfileScreen(arabic: Boolean) {
         Text(label("حسابك في Mozakra", "Your Mozakra account", arabic),
             color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("تسجيل الدخول والحسابات", "Sign-in and accounts", arabic),
+            Text(label("ملفك الشخصي", "Your profile", arabic),
                 color = White, fontWeight = FontWeight.Bold)
-            Text(label("واجهة الحساب جاهزة للتطوير، وسيتم توصيل تسجيل الدخول والمزامنة الآمنة في مرحلة الخدمات الخلفية.", "The account interface is prepared; secure sign-in and sync will be connected in the backend phase.", arabic),
-                color = Muted, fontSize = 13.sp)
+            OutlinedTextField(
+                value = displayName,
+                onValueChange = { displayName = it.take(60); profileMessage = null },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(label("الاسم الظاهر", "Display name", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
+                )
+            )
+            Button(
+                onClick = {
+                    if (!busy && displayName.isNotBlank()) {
+                        busy = true
+                        profileMessage = null
+                        scope.launch {
+                            runCatching { UserProfileClient.update(context, displayName) }
+                                .onSuccess {
+                                    displayName = it.displayName
+                                    isAnonymous = it.isAnonymous
+                                    profileMessage = label("تم حفظ الاسم على حسابك.", "Profile name saved.", arabic)
+                                }
+                                .onFailure {
+                                    profileMessage = it.localizedMessage ?: label("تعذر حفظ الاسم.", "Could not save profile.", arabic)
+                                }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = !busy && displayName.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Save, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("حفظ الاسم", "Save name", arabic))
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
             Text(
-                label("تسجيل الدخول غير متاح في هذه النسخة؛ لا يتم جمع بيانات حساب أو إرسالها إلى خادم.",
-                    "Sign-in is unavailable in this build; no account data is collected or sent to a server.", arabic),
+                if (isAnonymous)
+                    label(
+                        "حسابك الحالي مجهول ومربوط بجلسة هذا التطبيق. تسجيل الدخول الدائم وربط البريد أو مزود خارجي لم يُفعّل بعد.",
+                        "Your current account is anonymous and tied to this app session. Permanent sign-in and email or provider linking are not enabled yet.",
+                        arabic
+                    )
+                else label("حساب موثّق", "Verified account", arabic),
                 color = Muted, fontSize = 12.sp
             )
+            profileMessage?.let {
+                Text(it, color = if (it.contains("تعذر") || it.contains("Could not")) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp)
+            }
         }
     }
 }

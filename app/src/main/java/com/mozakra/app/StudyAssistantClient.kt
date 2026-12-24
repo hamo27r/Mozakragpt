@@ -1,13 +1,11 @@
 package com.mozakra.app
 
 import android.content.Context
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.functions.FirebaseFunctions
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.suspendCancellableCoroutine
-import com.google.android.gms.tasks.Task
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal enum class StudyAssistantTask(val wireValue: String) {
     TUTOR("tutor"),
@@ -19,20 +17,17 @@ internal enum class StudyAssistantTask(val wireValue: String) {
 internal data class StudyAssistantResponse(val answer: String)
 
 internal object StudyAssistantClient {
-    /**
-     * Calls the authenticated, App Check protected studyAssistant callable.
-     * The UI reports a setup or service error when cloud AI is unavailable;
-     * separate offline study tools remain available.
-     */
+    /** Calls the authenticated Supabase Edge Function; OpenAI credentials stay server-side. */
     suspend fun run(
         context: Context,
         task: StudyAssistantTask,
         sourceText: String,
         language: String,
         question: String? = null
-    ): StudyAssistantResponse {
+    ): StudyAssistantResponse = withContext(Dispatchers.IO) {
         require(language == "ar" || language == "en") { "Choose Arabic or English." }
-        require(sourceText.trim().length in 40..50_000) {
+        val source = sourceText.trim()
+        require(source.length in 40..50_000) {
             "The lecture source must contain between 40 and 50,000 characters."
         }
         if (task == StudyAssistantTask.TUTOR) {
@@ -40,44 +35,47 @@ internal object StudyAssistantClient {
                 "Enter a question of up to 4,000 characters."
             }
         }
-        check(FirebaseApp.getApps(context).isNotEmpty()) {
-            "Cloud AI is not configured yet. Add the Firebase project configuration first."
+
+        val accessToken = SupabaseAuthSession.accessToken(context)
+        val payload = JSONObject()
+            .put("task", task.wireValue)
+            .put("language", language)
+            .put("sourceText", source)
+        if (!question.isNullOrBlank()) payload.put("question", question.trim())
+
+        val connection = (URL(
+            BuildConfig.SUPABASE_URL.trimEnd('/') + "/functions/v1/study-assistant"
+        ).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 90_000
+            doOutput = true
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
         }
-
-        val auth = FirebaseAuth.getInstance()
-        if (auth.currentUser == null) {
-            awaitTask(auth.signInAnonymously())
+        try {
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = runCatching { JSONObject(responseText) }.getOrNull()
+            if (status !in 200..299) {
+                val message = response?.optString("error")?.takeIf { it.isNotBlank() }
+                val fallback = when (status) {
+                    401 -> "جلسة الدخول انتهت. حاول مرة أخرى لتجديدها."
+                    429 -> "وصلت للحد المؤقت لاستخدام المساعد الذكي. حاول لاحقًا."
+                    503 -> "خدمة المساعد الذكي غير جاهزة حاليًا. راجع إعدادات Supabase Secrets."
+                    else -> "تعذر إكمال طلب المساعد الذكي (HTTP $status). حاول مرة أخرى."
+                }
+                throw IllegalStateException(message ?: fallback)
+            }
+            val answer = response?.optString("answer").orEmpty().trim()
+            check(answer.isNotBlank()) { "The study assistant returned an empty answer." }
+            StudyAssistantResponse(answer)
+        } finally {
+            connection.disconnect()
         }
-        check(auth.currentUser != null) { "Could not establish a study session. Try again." }
-
-        val payload = hashMapOf<String, Any>(
-            "task" to task.wireValue,
-            "language" to language,
-            "sourceText" to sourceText.trim()
-        )
-        if (!question.isNullOrBlank()) payload["question"] = question.trim()
-
-        val result = awaitTask(
-            FirebaseFunctions.getInstance("us-central1")
-                .getHttpsCallable("studyAssistant")
-                .call(payload)
-        )
-        val data = result.data as? Map<*, *>
-        val answer = data?.get("answer") as? String
-        check(!answer.isNullOrBlank()) { "The study assistant returned an empty answer." }
-        return StudyAssistantResponse(answer.trim())
     }
-
-    private suspend fun <T> awaitTask(task: Task<T>): T =
-        suspendCancellableCoroutine { continuation ->
-            task.addOnSuccessListener { value ->
-                if (continuation.isActive) continuation.resume(value)
-            }.addOnFailureListener { error ->
-                if (continuation.isActive) continuation.resumeWithException(error)
-            }
-            continuation.invokeOnCancellation {
-                // Firebase Tasks cannot always be cancelled once sent. The
-                // result is ignored when the calling screen is no longer active.
-            }
-        }
 }
