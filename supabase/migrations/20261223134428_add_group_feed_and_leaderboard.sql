@@ -9,6 +9,7 @@ create table if not exists public.group_activity_events (
 );
 alter table public.group_activity_events enable row level security;
 revoke all on public.group_activity_events from public, anon, authenticated;
+grant all on public.group_activity_events to service_role;
 
 create or replace function public.create_group_post_secure(
   p_user_id uuid, p_group_id uuid, p_body text, p_post_type text default 'note'
