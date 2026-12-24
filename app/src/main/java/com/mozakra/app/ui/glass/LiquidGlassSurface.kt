@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -105,7 +106,13 @@ fun LiquidGlassSurface(
                     )
                 )
             },
-            shadow = { Shadow.Default },
+            shadow = {
+                Shadow(
+                    radius = glassSpec.shadowRadiusDp.dp,
+                    offset = DpOffset(0.dp, glassSpec.shadowOffsetDp.dp),
+                    color = Color.Black.copy(alpha = glassSpec.shadowAlpha)
+                )
+            },
             onDrawSurface = {
                 drawRect(materialTint)
             },
