@@ -2833,6 +2833,11 @@ private fun GroupsScreen(arabic: Boolean) {
     var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var inviteToShare by remember { mutableStateOf<String?>(null) }
+    var selectedGroup by remember { mutableStateOf<StudyGroupSummary?>(null) }
+    var groupPosts by remember { mutableStateOf(emptyList<StudyGroupPost>()) }
+    var groupLeaderboard by remember { mutableStateOf(emptyList<StudyGroupLeaderboardEntry>()) }
+    var postDraft by remember { mutableStateOf("") }
+    var detailsBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     fun refreshGroups() {
@@ -2844,6 +2849,24 @@ private fun GroupsScreen(arabic: Boolean) {
                 .onSuccess { myGroups = it }
                 .onFailure { groupError = it.localizedMessage ?: "Could not load your study groups." }
             busy = false
+        }
+    }
+
+    fun openGroup(group: StudyGroupSummary) {
+        selectedGroup = group
+        groupPosts = emptyList()
+        groupLeaderboard = emptyList()
+        detailsBusy = true
+        scope.launch {
+            val postsResult = runCatching { StudyGroupClient.posts(context, group.groupId) }
+            val leaderboardResult = runCatching { StudyGroupClient.leaderboard(context, group.groupId) }
+            if (selectedGroup?.groupId == group.groupId) {
+                postsResult.onSuccess { groupPosts = it }
+                    .onFailure { groupError = it.localizedMessage ?: "Could not load group posts." }
+                leaderboardResult.onSuccess { groupLeaderboard = it }
+                    .onFailure { groupError = it.localizedMessage ?: "Could not load the leaderboard." }
+            }
+            detailsBusy = false
         }
     }
 
@@ -2947,6 +2970,15 @@ private fun GroupsScreen(arabic: Boolean) {
                 if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
                 Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
                 OutlinedButton(
+                    onClick = { openGroup(group) },
+                    enabled = !detailsBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Forum, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("فتح المجموعة", "Open group", arabic))
+                }
+                OutlinedButton(
                     onClick = {
                         if (!busy) {
                             busy = true
@@ -2970,6 +3002,108 @@ private fun GroupsScreen(arabic: Boolean) {
                 }
             }
         }
+        selectedGroup?.let { group ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                    IconButton(onClick = { selectedGroup = null }) {
+                        Icon(Icons.Rounded.Close, contentDescription = label("إغلاق", "Close", arabic), tint = Muted)
+                    }
+                }
+                Text(
+                    label("منشورات المجموعة", "Group feed", arabic),
+                    color = Aqua, fontWeight = FontWeight.SemiBold
+                )
+                OutlinedTextField(
+                    value = postDraft,
+                    onValueChange = { postDraft = it.take(4000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(label("اكتب ملاحظة للمجموعة", "Write a group post", arabic)) },
+                    minLines = 2,
+                    maxLines = 5
+                )
+                Button(
+                    onClick = {
+                        if (!busy && postDraft.isNotBlank()) {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    StudyGroupClient.createPost(context, group.groupId, postDraft)
+                                    StudyGroupClient.posts(context, group.groupId)
+                                }.onSuccess {
+                                    groupPosts = it
+                                    postDraft = ""
+                                }.onFailure {
+                                    groupError = it.localizedMessage ?: "Could not publish your post."
+                                }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = postDraft.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Send, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("نشر", "Post", arabic))
+                }
+                OutlinedButton(
+                    onClick = { openGroup(group) },
+                    enabled = !detailsBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Refresh, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("تحديث المنشورات والترتيب", "Refresh feed and leaderboard", arabic))
+                }
+                if (detailsBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+                if (groupPosts.isEmpty() && !detailsBusy) {
+                    Text(
+                        label("لا توجد منشورات بعد. ابدأ أول نقاش في المجموعة.", "No posts yet. Start the first discussion.", arabic),
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
+                groupPosts.forEach { post ->
+                    GlassPanel(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(post.authorName, color = Mint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            if (post.postType == "announcement") {
+                                Text(label("إعلان", "Announcement", arabic), color = Violet, fontSize = 11.sp)
+                            }
+                        }
+                        Text(post.body, color = White, fontSize = 14.sp)
+                        if (post.createdAt.isNotBlank()) {
+                            Text(post.createdAt, color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                Divider(color = Color.White.copy(alpha = .12f))
+                Text(label("لوحة الصدارة", "Leaderboard", arabic), color = Aqua, fontWeight = FontWeight.SemiBold)
+                if (groupLeaderboard.isEmpty() && !detailsBusy) {
+                    Text(label("لم يتم تسجيل نقاط بعد.", "No points recorded yet.", arabic), color = Muted, fontSize = 12.sp)
+                }
+                groupLeaderboard.forEachIndexed { index, entry ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${index + 1}. ${entry.displayName}", color = White, fontSize = 13.sp)
+                        Text("${entry.points} pts · ${entry.streak} days", color = Mint, fontSize = 12.sp)
+                    }
+                }
+                if (groupError != null) Text(groupError!!, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+        }
+
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
