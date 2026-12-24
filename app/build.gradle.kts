@@ -74,5 +74,6 @@ dependencies {
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
     testImplementation("junit:junit:4.13.2")
+    testImplementation(kotlin("test"))
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
