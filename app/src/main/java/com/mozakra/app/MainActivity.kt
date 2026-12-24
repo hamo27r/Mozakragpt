@@ -3919,6 +3919,26 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
 
 @Composable
 private fun ProfileScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var displayName by remember { mutableStateOf("") }
+    var isAnonymous by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var profileMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        busy = true
+        runCatching { UserProfileClient.get(context) }
+            .onSuccess {
+                displayName = it.displayName
+                isAnonymous = it.isAnonymous
+            }
+            .onFailure {
+                profileMessage = it.localizedMessage ?: label("تعذر تحميل الحساب.", "Could not load your account.", arabic)
+            }
+        busy = false
+    }
+
     ScreenColumn {
         Box(Modifier.size(78.dp).clip(CircleShape)
             .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.4f)))),
@@ -3928,15 +3948,60 @@ private fun ProfileScreen(arabic: Boolean) {
         Text(label("حسابك في Mozakra", "Your Mozakra account", arabic),
             color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("تسجيل الدخول والحسابات", "Sign-in and accounts", arabic),
+            Text(label("ملفك الشخصي", "Your profile", arabic),
                 color = White, fontWeight = FontWeight.Bold)
-            Text(label("واجهة الحساب جاهزة للتطوير، وسيتم توصيل تسجيل الدخول والمزامنة الآمنة في مرحلة الخدمات الخلفية.", "The account interface is prepared; secure sign-in and sync will be connected in the backend phase.", arabic),
-                color = Muted, fontSize = 13.sp)
+            OutlinedTextField(
+                value = displayName,
+                onValueChange = { displayName = it.take(60); profileMessage = null },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(label("الاسم الظاهر", "Display name", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+                    focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
+                )
+            )
+            Button(
+                onClick = {
+                    if (!busy && displayName.isNotBlank()) {
+                        busy = true
+                        profileMessage = null
+                        scope.launch {
+                            runCatching { UserProfileClient.update(context, displayName) }
+                                .onSuccess {
+                                    displayName = it.displayName
+                                    isAnonymous = it.isAnonymous
+                                    profileMessage = label("تم حفظ الاسم على حسابك.", "Profile name saved.", arabic)
+                                }
+                                .onFailure {
+                                    profileMessage = it.localizedMessage ?: label("تعذر حفظ الاسم.", "Could not save profile.", arabic)
+                                }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = !busy && displayName.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Save, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("حفظ الاسم", "Save name", arabic))
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
             Text(
-                label("تسجيل الدخول غير متاح في هذه النسخة؛ لا يتم جمع بيانات حساب أو إرسالها إلى خادم.",
-                    "Sign-in is unavailable in this build; no account data is collected or sent to a server.", arabic),
+                if (isAnonymous)
+                    label(
+                        "حسابك الحالي مجهول ومربوط بجلسة هذا التطبيق. تسجيل الدخول الدائم وربط البريد أو مزود خارجي لم يُفعّل بعد.",
+                        "Your current account is anonymous and tied to this app session. Permanent sign-in and email or provider linking are not enabled yet.",
+                        arabic
+                    )
+                else label("حساب موثّق", "Verified account", arabic),
                 color = Muted, fontSize = 12.sp
             )
+            profileMessage?.let {
+                Text(it, color = if (it.contains("تعذر") || it.contains("Could not")) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp)
+            }
         }
     }
 }
