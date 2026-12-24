@@ -29,12 +29,24 @@ internal object SupabaseAuthSession {
         if (saved != null && saved.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L + 60L) {
             return@withContext saved.accessToken
         }
-        if (saved != null && saved.refreshToken.isNotBlank()) {
-            val refreshed = runCatching { refresh(saved.refreshToken) }.getOrNull()
-            if (refreshed != null) {
-                store.write(refreshed)
-                return@withContext refreshed.accessToken
+        if (saved != null) {
+            // Never silently replace an existing anonymous identity after a refresh failure:
+            // doing so would orphan server-side user data and reset per-user quotas.
+            if (saved.refreshToken.isBlank()) {
+                throw IllegalStateException(
+                    "جلسة حسابك غير مكتملة. لم ننشئ حسابًا جديدًا تلقائيًا حتى لا نفقد ارتباط بياناتك."
+                )
             }
+            val refreshed = try {
+                refresh(saved.refreshToken)
+            } catch (error: Exception) {
+                throw IllegalStateException(
+                    "تعذر تجديد جلسة حسابك. تحقق من اتصال الإنترنت وحاول مرة أخرى؛ لم يتم إنشاء حساب جديد أو تغيير هويتك.",
+                    error
+                )
+            }
+            store.write(refreshed)
+            return@withContext refreshed.accessToken
         }
         val created = signInAnonymously()
         store.write(created)
