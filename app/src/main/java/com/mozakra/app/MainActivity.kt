@@ -4243,6 +4243,8 @@ private fun ProfileScreen(arabic: Boolean) {
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
     var confirmSignIn by remember { mutableStateOf(false) }
+    var ambassadorInvite by remember { mutableStateOf<AmbassadorInvite?>(null) }
+    var redeemInviteCode by remember { mutableStateOf("") }
 
     fun showMessage(value: String, error: Boolean = false) {
         message = value
@@ -4258,6 +4260,9 @@ private fun ProfileScreen(arabic: Boolean) {
             .onFailure {
                 showMessage(it.localizedMessage ?: label("تعذر تحميل الحساب.", "Could not load your account.", arabic), true)
             }
+        runCatching { AmbassadorClient.get(context) }
+            .onSuccess { ambassadorInvite = it }
+            .onFailure { showMessage(it.localizedMessage ?: label("تعذر تحميل رمز الدعوة.", "Could not load invite code.", arabic), true) }
         loading = false
     }
 
@@ -4413,6 +4418,66 @@ private fun ProfileScreen(arabic: Boolean) {
                 Spacer(Modifier.width(8.dp))
                 Text(label("تسجيل الدخول بحساب موجود", "Sign in to an existing account", arabic))
             }
+        }
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("سفير المذاكرة", "Study ambassador", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(
+                label("شارك رمز الدعوة مع زملائك، وتابع عدد الحسابات التي انضمت من خلالك.",
+                    "Share your invite code with classmates and track how many accounts joined through it.", arabic),
+                color = Muted, fontSize = 12.sp
+            )
+            if (ambassadorInvite == null) {
+                Button(
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                runCatching { AmbassadorClient.create(context) }
+                                    .onSuccess { ambassadorInvite = it; showMessage(label("تم إنشاء رمز الدعوة.", "Invite code created.", arabic)) }
+                                    .onFailure { showMessage(it.localizedMessage ?: label("تعذر إنشاء رمز الدعوة.", "Could not create invite code.", arabic), true) }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(label("إنشاء رمز الدعوة", "Create invite code", arabic)) }
+            } else {
+                Text(ambassadorInvite!!.code,
+                    color = Ice, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 3.sp)
+                Text(label("عدد المنضمين من خلالك: ${ambassadorInvite!!.referrals}",
+                    "Successful referrals: ${ambassadorInvite!!.referrals}", arabic),
+                    color = Mint, fontSize = 13.sp)
+            }
+            Divider(color = Color.White.copy(.12f))
+            OutlinedTextField(
+                value = redeemInviteCode,
+                onValueChange = { redeemInviteCode = it.filter { c -> c.isLetterOrDigit() }.take(12).uppercase() },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(label("لديك رمز دعوة؟", "Have an invite code?", arabic)) }
+            )
+            OutlinedButton(
+                onClick = {
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            runCatching { AmbassadorClient.redeem(context, redeemInviteCode) }
+                                .onSuccess {
+                                    redeemInviteCode = ""
+                                    showMessage(label("تم تسجيل رمز الدعوة على حسابك.", "Invite code applied to your account.", arabic))
+                                }
+                                .onFailure { showMessage(it.localizedMessage ?: label("تعذر استخدام رمز الدعوة.", "Could not redeem invite code.", arabic), true) }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = !busy && redeemInviteCode.length == 12,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(label("تفعيل رمز الدعوة", "Redeem invite code", arabic)) }
         }
 
         GlassPanel(Modifier.fillMaxWidth()) {

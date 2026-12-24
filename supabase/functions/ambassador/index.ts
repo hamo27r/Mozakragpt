@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
+import { generateInviteCode, normalizeInviteCode } from "./validation.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,10 +12,6 @@ const json = (status: number, body: Record<string, unknown>) =>
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-function newCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
-  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
 Deno.serve(async (req: Request) => {
@@ -52,7 +49,7 @@ Deno.serve(async (req: Request) => {
     if (current) return json(200, { invite: current });
     if (action === "get") return json(200, { invite: null });
 
-    const code = newCode();
+    const code = generateInviteCode();
     const { data, error } = await admin.rpc("create_ambassador_invite_secure", {
       p_user_id: userId,
       p_code: code,
@@ -66,8 +63,12 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "redeem") {
-    const code = typeof body.code === "string" ? body.code.replace(/\s/g, "").toUpperCase() : "";
-    if (!/^[A-F0-9]{20}$/.test(code)) return json(400, { error: "Enter a valid 20-character invite code." });
+    let code: string;
+    try {
+      code = normalizeInviteCode(body.code);
+    } catch {
+      return json(400, { error: "Enter a valid 12-character invite code." });
+    }
     const { data, error } = await admin.rpc("redeem_ambassador_invite_secure", {
       p_referred_user_id: userId,
       p_code_hash: await sha256(code),
