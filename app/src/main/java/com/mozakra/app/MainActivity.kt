@@ -528,6 +528,16 @@ private fun MozakraApp() {
             selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-image"
             Thread {
                 val result = runCatching { extractImageText(context.applicationContext, uri) }
+                val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
+                    runCatching {
+                        LocalLectureLibrary.save(
+                            context.applicationContext,
+                            selectedPdf ?: "study-image",
+                            readResult.text,
+                            context.contentResolver.getType(uri) ?: "image/*"
+                        )
+                    }.exceptionOrNull()?.localizedMessage
+                }
                 Handler(Looper.getMainLooper()).post {
                     pdfLoading = false
                     result.onSuccess { readResult ->
@@ -536,6 +546,9 @@ private fun MozakraApp() {
                             pdfError = "لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح."
                         } else if (readResult.ocrUnavailable) {
                             pdfError = "تم استخراج النص المتاح، لكن قد لا يكون OCR العربي جاهزًا بعد."
+                        }
+                        if (librarySaveError != null) {
+                            pdfError = listOfNotNull(pdfError, "Library save: $librarySaveError").joinToString("\n")
                         }
                     }.onFailure { pdfError = it.localizedMessage ?: "Could not read this image." }
                 }
