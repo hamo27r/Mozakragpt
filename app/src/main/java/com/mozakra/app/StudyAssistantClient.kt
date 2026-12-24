@@ -18,7 +18,9 @@ internal enum class StudyAssistantTask(val wireValue: String) {
 
 internal data class StudyAssistantResponse(val answer: String)
 
-internal object StudyAssistantClient {\n    private const val MAX_RESPONSE_BYTES = 1_048_576\n
+internal object StudyAssistantClient {
+    private const val MAX_RESPONSE_BYTES = 1_048_576
+
     /** Calls the authenticated Supabase Edge Function; OpenAI credentials stay server-side. */
     suspend fun run(
         context: Context,
