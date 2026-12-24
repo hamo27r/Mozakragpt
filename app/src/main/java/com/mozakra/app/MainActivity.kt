@@ -2557,8 +2557,23 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
     ) { uri ->
         if (uri != null) {
             val result = runCatching {
-                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                val input = context.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("Could not read the selected file.")
+                val raw = input.use { stream ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 2 * 1024 * 1024) {
+                            "Flashcard backup exceeds the 2 MB import limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toString(Charsets.UTF_8.name())
+                }
                 val root = JSONObject(raw)
                 require(root.optInt("formatVersion", -1) == 1) { "Unsupported flashcard backup version." }
                 val array = root.optJSONArray("cards") ?: throw IllegalArgumentException("No cards found in backup.")
