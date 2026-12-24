@@ -3,6 +3,7 @@ package com.mozakra.app
 import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
+import com.mozakra.app.ui.glass.material.GlassRole
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
 import com.mozakra.app.ui.motion.MotionTokens
@@ -344,7 +345,7 @@ private fun MozakraApp() {
     val appSettingsPrefs = remember { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) }
     var arabic by remember { mutableStateOf(appSettingsPrefs.getBoolean("arabic", true)) }
     var glassIntensity by remember {
-        mutableFloatStateOf(appSettingsPrefs.getFloat("glass_intensity", 1f).coerceIn(0.5f, 1.5f))
+        mutableFloatStateOf(appSettingsPrefs.getFloat("glass_intensity", 0.35f).coerceIn(0f, 1f))
     }
     var flashIndex by remember { mutableIntStateOf(0) }
     var showFlashAnswer by remember { mutableStateOf(false) }
@@ -578,7 +579,10 @@ private fun MozakraApp() {
                             .layerBackdrop(pageBackdrop)
                     ) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
-                            GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            GlassPanel(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                materialRole = GlassRole.Header
+                            ) {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
@@ -938,9 +942,10 @@ private fun AmbientBackdrop() {
 @Composable
 private fun GlassPanel(
     modifier: Modifier = Modifier,
+    materialRole: GlassRole = GlassRole.Pill,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    LiquidGlassSurface(modifier = modifier, content = content)
+    LiquidGlassSurface(modifier = modifier, materialRole = materialRole, content = content)
 }
 
 @Composable
@@ -3603,7 +3608,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 Column(Modifier.weight(1f)) {
                     Text(label("قوة تأثير الزجاج", "Glass intensity", arabic), color = White)
                     Text(
-                        label("تحكم في شفافية ولمعان الطبقات الزجاجية", "Adjust the glass tint and highlight strength", arabic),
+                        label("تحكم في الزجاج من الشفاف للمُعتّم؛ الإعداد الافتراضي 35٪.", "Tune glass from clear to tinted; Exhale default is 35%.", arabic),
                         color = Muted, fontSize = 12.sp
                     )
                 }
@@ -3612,14 +3617,26 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Slider(
                 value = glassIntensity,
                 onValueChange = setGlassIntensity,
-                valueRange = 0.5f..1.5f
+                valueRange = 0f..1f,
+                steps = 9
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label("شفاف", "Clear", arabic), color = Muted, fontSize = 11.sp)
+                TextButton(onClick = { setGlassIntensity(0.35f) }) {
+                    Text(label("إعادة ضبط Exhale", "Reset Exhale default", arabic))
+                }
+                Text(label("مُعتّم", "Tinted", arabic), color = Muted, fontSize = 11.sp)
+            }
         }
         listOf(
             Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
                 label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic)),
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
-                label("يمكنك ضبط قوة الزجاج من شريط التحكم أعلاه. خيارات المظهر الإضافية لم تُضف بعد.", "Glass intensity is adjustable above. Additional appearance options have not been added yet.", arabic)),
+                label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
                 label("الملاحظات والخطط والبطاقات محفوظة محليًا على هذا الجهاز. تسجيل الدخول والمزامنة السحابية غير مفعّلين.", "Notes, plans and flashcards are stored locally on this device. Sign-in and cloud sync are not enabled.", arabic)),
             Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),

@@ -94,30 +94,24 @@ internal fun splitTextForSpeech(text: String, maxChars: Int = 3_000): List<Strin
     val normalized = text.trim()
     if (normalized.isEmpty()) return emptyList()
     val chunks = mutableListOf<String>()
-    var current = StringBuilder()
 
-    fun flush() {
-        if (current.isNotEmpty()) {
-            chunks += current.toString().trim()
-            current = StringBuilder()
-        }
-    }
-
+    // Keep sentence and paragraph boundaries intact for natural speech pacing.
+    // Each sentence is a separate utterance; oversized sentences/tokens are split
+    // only as needed to respect the TTS engine's maximum input length.
     normalized.split(Regex("(?<=[.!?؟؛])\\s+|\\n+")).forEach { sentence ->
         val part = sentence.trim()
         if (part.isEmpty()) return@forEach
-        if (part.length > maxChars) {
-            flush()
-            part.chunked(maxChars).forEach { chunks += it }
-        } else if (current.isEmpty()) {
-            current.append(part)
-        } else if (current.length + 1 + part.length <= maxChars) {
-            current.append(' ').append(part)
+        if (part.length <= maxChars) {
+            chunks += part
         } else {
-            flush()
-            current.append(part)
+            var remainder = part
+            while (remainder.length > maxChars) {
+                val splitAt = remainder.lastIndexOf(' ', maxChars).takeIf { it > 0 } ?: maxChars
+                chunks += remainder.substring(0, splitAt).trim()
+                remainder = remainder.substring(splitAt).trimStart()
+            }
+            if (remainder.isNotEmpty()) chunks += remainder
         }
     }
-    flush()
     return chunks
 }
