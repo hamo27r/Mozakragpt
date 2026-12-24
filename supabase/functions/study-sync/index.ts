@@ -36,6 +36,10 @@ Deno.serve(async (req: Request) => {
   const { data: userData, error: authError } = await authClient.auth.getUser(token);
   if (authError || !userData.user) return json(401, { error: "Your session is invalid or expired." });
 
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_PAYLOAD_BYTES + 16_384) {
+    return json(413, { error: "The cloud backup exceeds the 5 MB sync limit." });
+  }
   const raw = await req.text();
   if (new TextEncoder().encode(raw).byteLength > MAX_PAYLOAD_BYTES + 16_384) {
     return json(413, { error: "The cloud backup exceeds the 5 MB sync limit." });
