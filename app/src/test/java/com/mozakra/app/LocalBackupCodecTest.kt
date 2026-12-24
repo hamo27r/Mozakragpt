@@ -36,6 +36,20 @@ class LocalBackupCodecTest {
     }
 
     @Test
+    fun roundTripsLocalBackupLargerThanCloudSyncLimit() {
+        val largeText = "A".repeat(1_800_000)
+        val source = (1..3).map {
+            LectureBackupEntry("Lecture $it", "text/plain", it.toLong(), largeText)
+        }
+        val encoded = LocalBackupCodec.encode(
+            mapOf("app_settings" to emptyMap<String, Any>()),
+            lectureLibrary = source
+        )
+        org.junit.Assert.assertTrue(encoded.toByteArray(Charsets.UTF_8).size > 5 * 1024 * 1024)
+        assertEquals(source, LocalBackupCodec.decode(encoded).lectureLibrary)
+    }
+
+    @Test
     fun rejectsTooManyLectureEntries() {
         val entries = (1..101).map {
             LectureBackupEntry("Lecture $it", "text/plain", it.toLong(), "Some content")
