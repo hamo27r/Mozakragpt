@@ -78,5 +78,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Use a real org.json implementation in local JVM unit tests (Android stubs throw at runtime).
     testImplementation("org.json:json:20240303")
+    testImplementation(kotlin("test"))
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
