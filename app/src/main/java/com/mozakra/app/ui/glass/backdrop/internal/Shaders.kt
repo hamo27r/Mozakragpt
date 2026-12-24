@@ -81,7 +81,7 @@ float circleMap(float x) {
 
 half4 main(float2 coord) {
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = radiusAt(coord, cornerRadii);
+    float radius = radiusAt(centeredCoord, cornerRadii);
     
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
@@ -185,7 +185,7 @@ float circleMap(float x) {
 
 half4 main(float2 coord) {
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = radiusAt(coord, cornerRadii);
+    float radius = radiusAt(centeredCoord, cornerRadii);
     
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
@@ -227,7 +227,7 @@ $RoundedRectSDF
 
 half4 main(float2 coord) {
     float2 centeredCoord = coord - halfSize;
-    float radius = radiusAt(coord, cornerRadii);
+    float radius = radiusAt(centeredCoord, cornerRadii);
     
     float gradRadius = min(radius * 1.5, minHalf);
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
@@ -250,7 +250,7 @@ $RoundedRectSDF
 
 half4 main(float2 coord) {
     float2 centeredCoord = coord - halfSize;
-    float radius = radiusAt(coord, cornerRadii);
+    float radius = radiusAt(centeredCoord, cornerRadii);
     
     float gradRadius = min(radius * 1.5, minHalf);
     float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
