@@ -15,6 +15,11 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal data class AccountLinkResult(
+    val email: String,
+    val confirmationRequired: Boolean
+)
+
 internal data class SupabaseSession(
     val accessToken: String,
     val refreshToken: String,
@@ -51,6 +56,71 @@ internal object SupabaseAuthSession {
         val created = signInAnonymously()
         store.write(created)
         created.accessToken
+    }
+
+    suspend fun linkCurrentGuestToEmail(
+        context: Context,
+        email: String,
+        password: String
+    ): AccountLinkResult = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        require(cleanEmail.length <= 254 && cleanEmail.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
+            "Enter a valid email address."
+        }
+        require(password.length in 8..128) { "Password must contain 8 to 128 characters." }
+        val token = accessToken(context)
+        val connection = (URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/auth/v1/user")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val body = JSONObject().put("email", cleanEmail).put("password", password)
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = runCatching { JSONObject(responseText) }.getOrNull()
+            if (status !in 200..299) {
+                val message = response?.optString("msg")
+                    ?.ifBlank { response.optString("message") }
+                    ?.ifBlank { response.optString("error_description") }
+                throw IllegalStateException(
+                    message?.takeIf { it.isNotBlank() } ?: "Could not link this account (HTTP $status)."
+                )
+            }
+            val user = response?.optJSONObject("user") ?: response
+            val returnedEmail = user?.optString("email")?.takeIf { it.isNotBlank() && it != "null" } ?: cleanEmail
+            val confirmedAt = user?.optString("email_confirmed_at").orEmpty()
+            AccountLinkResult(
+                email = returnedEmail,
+                confirmationRequired = confirmedAt.isBlank() || confirmedAt == "null"
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun signInWithEmailPassword(
+        context: Context,
+        email: String,
+        password: String
+    ) = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        require(cleanEmail.isNotBlank() && cleanEmail.length <= 254 && password.isNotBlank()) {
+            "Enter your email and password."
+        }
+        val session = request(
+            "/auth/v1/token?grant_type=password",
+            JSONObject().put("email", cleanEmail).put("password", password)
+        ).toSession()
+        SecureSupabaseSessionStore(context.applicationContext).write(session)
     }
 
     private fun signInAnonymously(): SupabaseSession = request(
