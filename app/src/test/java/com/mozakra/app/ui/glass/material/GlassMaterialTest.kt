@@ -61,6 +61,14 @@ class GlassMaterialTest {
     }
 
     @Test
+    fun glassTierFallsBackForMissingPlatformFeaturesAndConstrainedDevices() {
+        assertEquals(GlassTier.Flat, GlassMaterial.tier(blur = false, refraction = false))
+        assertEquals(GlassTier.Blur, GlassMaterial.tier(blur = true, refraction = false))
+        assertEquals(GlassTier.Flat, GlassMaterial.tier(blur = true, refraction = true, lowRam = true))
+        assertEquals(GlassTier.Flat, GlassMaterial.tier(blur = true, refraction = true, batterySaver = true))
+    }
+
+    @Test
     fun contrastChoosesReadableInkForLightAndDarkGlass() {
         val light = GlassMaterial.glassContrast(
             behind = Color.White,
