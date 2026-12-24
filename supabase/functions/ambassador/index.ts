@@ -28,7 +28,7 @@ Deno.serve(async (req: Request) => {
   if (!supabaseUrl || !anonKey || !serviceRoleKey) return json(503, { error: "Referral service is not configured." });
 
   const authorization = req.headers.get("Authorization") ?? "";
-  const token = authorization.replace(/^Bearer\\s+/i, "").trim();
+  const token = authorization.replace(/^Bearer\s+/i, "").trim();
   if (!token || token === authorization) return json(401, { error: "Sign in to use referrals." });
 
   const authClient = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "redeem") {
-    const code = typeof body.code === "string" ? body.code.replace(/\\s/g, "").toUpperCase() : "";
+    const code = typeof body.code === "string" ? body.code.replace(/\s/g, "").toUpperCase() : "";
     if (!/^[A-F0-9]{12}$/.test(code)) return json(400, { error: "Enter a valid 12-character invite code." });
     const { data, error } = await admin.rpc("redeem_ambassador_invite_secure", {
       p_referred_user_id: userId,
