@@ -2577,14 +2577,20 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
                 val root = JSONObject(raw)
                 require(root.optInt("formatVersion", -1) == 1) { "Unsupported flashcard backup version." }
                 val array = root.optJSONArray("cards") ?: throw IllegalArgumentException("No cards found in backup.")
+                require(array.length() in 1..5000) { "Flashcard backup must contain between 1 and 5,000 cards." }
+                val importedKeys = mutableSetOf<String>()
                 val imported = (0 until array.length()).mapNotNull { index ->
                     val item = array.optJSONObject(index) ?: return@mapNotNull null
                     val itemFront = item.optString("front").trim()
                     val itemBack = item.optString("back").trim()
-                    if (itemFront.isBlank() || itemBack.isBlank()) null else UserFlashcard(
-                        itemFront, itemBack, item.optLong("dueAt", 0L),
-                        item.optInt("intervalDays", 0).coerceAtLeast(0),
-                        item.optInt("repetitions", 0).coerceAtLeast(0),
+                    if (itemFront.isBlank() || itemBack.isBlank() ||
+                        itemFront.length > 10_000 || itemBack.length > 10_000) return@mapNotNull null
+                    val normalizedFront = normalizeStudyText(itemFront)
+                    if (normalizedFront.isBlank() || !importedKeys.add(normalizedFront)) return@mapNotNull null
+                    UserFlashcard(
+                        itemFront, itemBack, item.optLong("dueAt", 0L).coerceAtLeast(0L),
+                        item.optInt("intervalDays", 0).coerceIn(0, 3650),
+                        item.optInt("repetitions", 0).coerceIn(0, 100_000),
                         item.optDouble("easeFactor", 2.5).coerceIn(1.3, 2.8)
                     )
                 }
