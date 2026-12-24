@@ -166,7 +166,7 @@ Deno.serve(async (req: Request) => {
       const postId = typeof body?.postId === "string" ? body.postId.trim() : "";
       const reason = typeof body?.reason === "string" ? body.reason : "";
       const details = typeof body?.details === "string"
-        ? body.details.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim()
+        ? body.details.replace(/[\u0000-\u001f\u007f]/g, "").trim()
         : "";
       if (!UUID_PATTERN.test(postId)) return json(400, { error: "Invalid post." });
       if (!["spam", "harassment", "unsafe", "misinformation", "other"].includes(reason)) {
