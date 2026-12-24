@@ -28,6 +28,9 @@ import android.content.Intent
 import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -91,13 +94,24 @@ private val White = Color(0xFFF5F8FF)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
-private fun recordStudyActivity(context: Context) {
+private fun recordStudyActivity(context: Context, activityType: String) {
     val prefs = context.getSharedPreferences("study_community", Context.MODE_PRIVATE)
     val today = java.time.LocalDate.now().toEpochDay()
     val existing = prefs.getStringSet("activity_days", emptySet())
         ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
     val updated = StudyActivityTracker.recordDay(existing, today)
     prefs.edit().putStringSet("activity_days", updated.map { it.toString() }.toSet()).apply()
+
+    // Sync points only after the student has explicitly joined or created a cloud group.
+    if (prefs.getBoolean("cloud_group_sync_enabled", false)) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                StudyGroupClient.list(context.applicationContext).forEach { group ->
+                    StudyGroupClient.recordActivity(context.applicationContext, group.groupId, activityType)
+                }
+            }
+        }
+    }
 }
 
 private fun loadTopicPerformance(prefs: android.content.SharedPreferences): Map<String, TopicPerformance> =
@@ -682,7 +696,7 @@ private fun MozakraApp() {
                                 { showFlashAnswer = !showFlashAnswer },
                                 { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false },
                                 { intervalMillis ->
-                                    recordStudyActivity(context)
+                                    recordStudyActivity(context, "flashcard")
                                     val dueAt = System.currentTimeMillis() + intervalMillis
                                     reviewPrefs.edit().putLong("due_$flashIndex", dueAt).apply()
                                     flashDueTimes = flashDueTimes + (flashIndex to dueAt)
@@ -728,7 +742,7 @@ private fun MozakraApp() {
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
-                                        recordStudyActivity(context)
+                                        recordStudyActivity(context, "quiz")
                                         val questionId = quizOrder[quizIndex]
                                         val currentQuestion = activeQuizQuestions[questionId]
                                         val wasCorrect = quizAnswer == currentQuestion.correctIndex
@@ -797,7 +811,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
                                 onToggle = { task, checked ->
-                                    if (checked) recordStudyActivity(context)
+                                    if (checked) recordStudyActivity(context, "planner")
                                     completedTasks = if (checked) completedTasks + task else completedTasks - task
                                     plannerPrefs.edit().putStringSet("completed", completedTasks).apply()
                                 },
@@ -833,7 +847,7 @@ private fun MozakraApp() {
                                 chatSent,
                                 {
                                     if (!pdfAiBusy) {
-                                        recordStudyActivity(context)
+                                        recordStudyActivity(context, "lecture")
                                         pdfAiBusy = true
                                         pdfAiError = null
                                         coroutineScope.launch {
@@ -2488,7 +2502,7 @@ private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
                 ).forEach { (rating, grade, tint) ->
                     OutlinedButton(
                         onClick = {
-                            recordStudyActivity(context)
+                            recordStudyActivity(context, "flashcard")
                             val updated = cards.toMutableList()
                             val schedule = SpacedRepetition.schedule(
                                 rating = grade,
@@ -2656,7 +2670,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
     }
 
     fun finishSession() {
-        recordStudyActivity(context)
+        recordStudyActivity(context, "focus")
         isRunning = false
         endAtMillis = 0L
         sessions += 1
@@ -2857,6 +2871,7 @@ private fun GroupsScreen(arabic: Boolean) {
                         scope.launch {
                             runCatching { StudyGroupClient.create(context, groupName) }
                                 .onSuccess { created ->
+                                    prefs.edit().putBoolean("cloud_group_sync_enabled", true).apply()
                                     groupName = ""
                                     inviteToShare = created.inviteCode
                                     myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
@@ -2886,6 +2901,7 @@ private fun GroupsScreen(arabic: Boolean) {
                         scope.launch {
                             runCatching { StudyGroupClient.join(context, inviteCode) }
                                 .onSuccess {
+                                    prefs.edit().putBoolean("cloud_group_sync_enabled", true).apply()
                                     inviteCode = ""
                                     myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
                                 }
@@ -3077,7 +3093,7 @@ private fun NotesScreen(arabic: Boolean) {
             array.put(JSONObject().put("title", note.title).put("body", note.body))
         }
         prefs.edit().putString("notes", array.toString()).apply()
-        if (updated.size > notes.size) recordStudyActivity(context)
+        if (updated.size > notes.size) recordStudyActivity(context, "note")
         notes = updated
     }
 
