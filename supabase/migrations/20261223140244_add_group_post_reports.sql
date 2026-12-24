@@ -12,7 +12,7 @@ create table if not exists public.group_post_reports (
 
 alter table public.group_post_reports enable row level security;
 revoke all on table public.group_post_reports from public, anon, authenticated;
-grant select, insert, update, delete on table public.group_post_reports to service_role;
+grant all on table public.group_post_reports to service_role;
 
 create or replace function public.report_group_post_secure(
   p_reporter_id uuid,
