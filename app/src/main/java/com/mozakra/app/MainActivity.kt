@@ -1170,19 +1170,15 @@ private fun HomeScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (St
                     Text(label("هدفك اليوم", "Today's goal", arabic), color = Muted, fontSize = 13.sp)
                     Text(label("خطوة صغيرة كل يوم", "Small steps, every day", arabic),
                         color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(label("أنجزت جلستين من أربع", "2 of 4 sessions completed", arabic),
+                    Text(label("ابدأ بمهمة واحدة وخلّي تقدمك يتسجل تلقائيًا", "Start with one task and let your progress track automatically", arabic),
                         color = Muted, fontSize = 12.sp)
                 }
                 Box(Modifier.size(76.dp).clip(CircleShape)
                     .background(Color.White.copy(.06f))
-                    .border(5.dp, Aqua.copy(.85f), CircleShape), contentAlignment = Alignment.Center) {
-                    Text("50%", color = White, fontWeight = FontWeight.Bold)
+                    .border(1.dp, Aqua.copy(.35f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Flag, null, tint = Aqua, modifier = Modifier.size(30.dp))
                 }
             }
-            Spacer(Modifier.height(15.dp))
-            LinearProgressIndicator(progress = { .5f },
-                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                color = Aqua, trackColor = Color.White.copy(.1f))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label("كمّل مذاكرتك", "Continue learning", arabic),
