@@ -1,68 +1,65 @@
-# Supabase AI backend
+# Mozakragpt Supabase backend
 
-This project uses Supabase for the backend. The `study-assistant` Edge Function is deployed to the Mozakragpt Supabase project.
+The Mozakragpt Supabase project is the shared backend for the Android study app. All deployed Edge Functions require JWT verification. Android contains only the public publishable key; OpenAI and service-role credentials remain server-side.
 
-## Current deployment
+## Deployed Edge Functions
 
-- Function: `study-assistant`
-- JWT verification: enabled
-- OpenAI secret: read only by the Edge Function from `OPENAI_API_KEY`
-- Model: `OPENAI_MODEL` if configured; otherwise `gpt-4.1-mini`
-- Request payload: `task`, `language`, `sourceText`, and optional `question`
-- Supported tasks: `tutor`, `summary`, `questions`, `exam_analysis`
-- Input limit: 40–50,000 source characters; tutor question up to 4,000 characters
-- Per-user limit: 15 accepted requests per UTC day, with an 8-second cooldown
-- Provider storage: Responses API requests use `store: false`
-- Lecture text is not written to the database or application logs
+| Function | Purpose | Main actions |
+|---|---|---|
+| `study-assistant` | Source-grounded AI study tools | `tutor`, `summary`, `questions`, `exam_analysis` |
+| `study-groups` | Private study groups and community | create, join, list, leave, close, posts_list, posts_create, posts_report, activity_record, leaderboard |
+| `study-sync` | Per-user cloud backup | push, pull, delete; 5 MB payload limit |
+| `user-profile` | Profile display name | get, update |
+| `ambassador` | Referral invites | get, create, redeem |
 
-The function requires a valid Supabase Auth access token. It validates the token with Supabase Auth before calling OpenAI. The service-role key is used only inside the server function for the atomic quota RPC and is never sent to Android.
+All five functions are deployed with `verify_jwt = true`. Each function validates the bearer token with Supabase Auth before using the service-role client. The service-role key is never sent to Android.
 
-## Supabase project setup
+## AI study assistant
+
+- OpenAI secret: `OPENAI_API_KEY`, read only by `study-assistant`
+- Optional model secret: `OPENAI_MODEL`; default is `gpt-4.1-mini`
+- Request: `task`, `language`, `sourceText`, optional `question`
+- Supported tasks: tutor, comprehensive summary, source-based questions, and past-exam analysis
+- Source length: 40–50,000 characters; tutor question up to 4,000 characters
+- Per-user quota: 15 accepted requests per UTC day, with an 8-second cooldown
+- Responses API uses `store: false`; lecture text is not written to the database or application logs
+- Upstream request timeout and invalid-response handling are enabled
+
+The Android client obtains a Supabase anonymous Auth session, encrypts session tokens with an Android Keystore AES-GCM key, refreshes expired sessions, and calls the Edge Function. Anonymous sessions are currently supported; permanent account linking is not implemented yet.
+
+## Database and migrations
+
+The repository contains the same 13 migration versions recorded by the deployed Supabase database:
+
+1. `20261223125910_initial_mozakragpt_schema.sql`
+2. `20261223125926_harden_server_only_tables_and_indexes.sql`
+3. `20261223131248_add_atomic_ai_request_limiter.sql`
+4. `20261223132203_add_secure_study_group_operations.sql`
+5. `20261223134428_add_group_feed_and_leaderboard.sql`
+6. `20261223134515_fix_group_post_feed_order.sql`
+7. `20261223140031_add_secure_ambassador_referrals.sql`
+8. `20261223140244_add_group_post_reports.sql`
+9. `20261223140329_prevent_self_reporting.sql`
+10. `20261223140610_validate_report_reason.sql`
+11. `20261223140832_increase_invite_code_entropy.sql`
+12. `20261224073056_fix_ai_request_limiter_retry_after_and_search_path.sql`
+13. `20261224073102_correct_ai_limiter_search_path_builtin_syntax.sql`
+
+The migration filenames and versions were compared with the live migration history. The public tables have row-level security enabled. AI usage limits, referral data, and cloud backup data are server-only; client access is mediated by authenticated Edge Functions.
+
+## Required secrets and setup
 
 1. Keep `OPENAI_API_KEY` in Supabase Edge Function Secrets. Never put it in Android resources, BuildConfig, source control, or chat.
-2. Optionally set `OPENAI_MODEL` as a Supabase Edge Function secret. If omitted, the function uses `gpt-4.1-mini`.
-3. Enable the Supabase Auth provider required by the Android client. Anonymous sign-in is intended for first-run/guest study sessions; configure CAPTCHA and abuse controls before public release.
-4. Configure email confirmation, password reset redirects, and privacy disclosures before enabling permanent student accounts.
-5. Do not expose the service-role key or grant direct client access to `ai_usage_limits`.
-
-## Invoke contract
-
-The Android client must send a Supabase Auth JWT in the Authorization header and call:
-
-`POST /functions/v1/study-assistant`
-
-Example body:
-
-```json
-{
-  "task": "summary",
-  "language": "ar",
-  "sourceText": "..."
-}
-```
-
-Successful response:
-
-```json
-{
-  "answer": "...",
-  "model": "gpt-4.1-mini",
-  "task": "summary"
-}
-```
-
-The Android study-assistant client now obtains a Supabase anonymous Auth session, encrypts the session tokens with an Android Keystore AES-GCM key, refreshes expired sessions, and calls this Edge Function. The Android project contains only the Supabase publishable key; the OpenAI and service-role credentials remain server-side. This source change still requires a successful Android CI build and a real-device end-to-end test before the APK can be described as connected.
-
-## Database rate limiter
-
-Migration `20261223150000_add_atomic_ai_request_limiter.sql` creates `public.consume_ai_request`. It performs an atomic per-user update and is executable only by `service_role`. The deployed function calls it before each provider request.
+2. Optionally set `OPENAI_MODEL` as a Supabase Edge Function secret.
+3. Enable Anonymous Sign-Ins in Supabase Auth for guest sessions.
+4. Configure CAPTCHA and abuse controls before public release.
+5. Configure email confirmation, password reset redirects, account linking, and privacy disclosures before enabling permanent student accounts.
+6. Never expose the service-role key or grant direct client access to server-only tables.
 
 ## Validation and release gates
 
-- Type-check the Edge Function with Deno.
-- Verify unauthenticated calls are rejected.
-- Verify invalid tasks and oversized inputs are rejected.
-- Verify the per-user daily limit and cooldown.
-- Enable Anonymous Sign-Ins in Supabase Auth for guest sessions (required by the current Android client).
-- Run Android unit tests, lint, and debug/release builds in GitHub Actions.
-- Test the end-to-end flow on a real device before claiming AI is available to students.
+- Deno CI type-checks every Edge Function.
+- Supabase security, performance, and health checks have been run against the project.
+- Android CI runs unit tests, lint, and an internal debug build for validation only; it does not publish an APK artifact.
+- A real-device end-to-end test is still required for authentication, AI, group actions, cloud backup, and the Liquid Glass rendering.
+- **No APK release is planned until the complete university app and its agreed core features are finished and tested.**
