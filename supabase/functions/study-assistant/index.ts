@@ -117,27 +117,41 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const providerResponse = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${openAiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      instructions: buildInstructions(task, language, question),
-      input: [{ role: "user", content: [{ type: "input_text", text: sourceText }] }],
-      max_output_tokens: task === "summary" ? 5000 : 2500,
-      store: false,
-    }),
-  });
+  let providerResponse: Response;
+  try {
+    // Bound upstream work so requests cannot remain open indefinitely.
+    providerResponse = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${openAiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        instructions: buildInstructions(task, language, question),
+        input: [{ role: "user", content: [{ type: "input_text", text: sourceText }] }],
+        max_output_tokens: task === "summary" ? 5000 : 2500,
+        store: false,
+      }),
+      signal: AbortSignal.timeout(75_000),
+    });
+  } catch (error) {
+    console.error("OpenAI request failed before a response:", error);
+    return json(502, { error: "The AI provider timed out or could not be reached. Please try again." });
+  }
 
   if (!providerResponse.ok) {
     console.error("OpenAI request failed with status:", providerResponse.status);
     return json(502, { error: "The AI provider could not complete this request. Please try again later." });
   }
 
-  const result = await providerResponse.json();
+  let result: unknown;
+  try {
+    result = await providerResponse.json();
+  } catch (error) {
+    console.error("OpenAI returned invalid JSON:", error);
+    return json(502, { error: "The AI provider returned an invalid response. Please try again." });
+  }
   const answer = extractOutputText(result);
   if (!answer) return json(502, { error: "The AI provider returned an empty response. Please try again." });
 
