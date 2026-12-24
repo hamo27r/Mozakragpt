@@ -525,14 +525,15 @@ private fun MozakraApp() {
                         } else null
                     }
             }.getOrNull()
-            selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-image"
+            val imageTitle = displayName?.takeIf { it.isNotBlank() } ?: "study-image"
+            selectedPdf = imageTitle
             Thread {
                 val result = runCatching { extractImageText(context.applicationContext, uri) }
                 val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
                     runCatching {
                         LocalLectureLibrary.save(
                             context.applicationContext,
-                            selectedPdf ?: "study-image",
+                            imageTitle,
                             readResult.text,
                             context.contentResolver.getType(uri) ?: "image/*"
                         )
