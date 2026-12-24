@@ -103,20 +103,24 @@ internal fun splitTextForSpeech(text: String, maxChars: Int = 3_000): List<Strin
         }
     }
 
-    normalized.split(Regex("(?<=[.!?؟؛])\\s+|\\n+")).forEach { sentence ->
-        val part = sentence.trim()
-        if (part.isEmpty()) return@forEach
-        if (part.length > maxChars) {
-            flush()
-            part.chunked(maxChars).forEach { chunks += it }
-        } else if (current.isEmpty()) {
-            current.append(part)
-        } else if (current.length + 1 + part.length <= maxChars) {
-            current.append(' ').append(part)
-        } else {
-            flush()
-            current.append(part)
+    normalized.split(Regex("\\n+")).forEach { paragraph ->
+        paragraph.split(Regex("(?<=[.!?؟؛])\\s+")).forEach { sentence ->
+            val part = sentence.trim()
+            if (part.isEmpty()) return@forEach
+            if (part.length > maxChars) {
+                flush()
+                part.chunked(maxChars).forEach { chunks += it }
+            } else if (current.isEmpty()) {
+                current.append(part)
+            } else if (current.length + 1 + part.length <= maxChars) {
+                current.append(' ').append(part)
+            } else {
+                flush()
+                current.append(part)
+            }
         }
+        // Keep lecture paragraphs as separate speech chunks.
+        flush()
     }
     flush()
     return chunks
