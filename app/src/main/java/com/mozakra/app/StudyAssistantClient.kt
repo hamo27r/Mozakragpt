@@ -18,7 +18,7 @@ internal enum class StudyAssistantTask(val wireValue: String) {
 
 internal data class StudyAssistantResponse(val answer: String)
 
-internal object StudyAssistantClient {
+internal object StudyAssistantClient {\n    private const val MAX_RESPONSE_BYTES = 1_048_576\n
     /** Calls the authenticated Supabase Edge Function; OpenAI credentials stay server-side. */
     suspend fun run(
         context: Context,
@@ -61,7 +61,21 @@ internal object StudyAssistantClient {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val responseText = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    check(total <= MAX_RESPONSE_BYTES) {
+                        "استجابة المساعد كبيرة جدًا. حاول طلبًا أقصر."
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.toString(Charsets.UTF_8.name())
+            }.orEmpty()
             val response = runCatching { JSONObject(responseText) }.getOrNull()
             if (status !in 200..299) {
                 val message = response?.optString("error")?.takeIf { it.isNotBlank() }
