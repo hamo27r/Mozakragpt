@@ -114,21 +114,26 @@ private class SecureSupabaseSessionStore(context: Context) {
     private val preferences = context.getSharedPreferences("supabase_secure_session", Context.MODE_PRIVATE)
 
     @Synchronized
-    fun read(): SupabaseSession? = runCatching {
+    fun read(): SupabaseSession? {
         val encoded = preferences.getString("encrypted_session", null) ?: return null
-        val packed = Base64.decode(encoded, Base64.NO_WRAP)
-        require(packed.size > 12)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            getOrCreateKey(),
-            GCMParameterSpec(128, packed.copyOfRange(0, 12))
-        )
-        val json = JSONObject(String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8))
-        SupabaseSession(json.getString("access"), json.getString("refresh"), json.getLong("expiresAt"))
-    }.getOrElse {
-        preferences.edit().remove("encrypted_session").apply()
-        null
+        return try {
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            require(packed.size > 12)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateKey(),
+                GCMParameterSpec(128, packed.copyOfRange(0, 12))
+            )
+            val json = JSONObject(String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8))
+            SupabaseSession(json.getString("access"), json.getString("refresh"), json.getLong("expiresAt"))
+        } catch (error: Exception) {
+            // Keep the encrypted value for diagnosis/recovery; never silently create a new user.
+            throw IllegalStateException(
+                "تعذر فتح جلسة حسابك المحفوظة بأمان. لم يتم حذفها أو إنشاء حساب بديل.",
+                error
+            )
+        }
     }
 
     @Synchronized
