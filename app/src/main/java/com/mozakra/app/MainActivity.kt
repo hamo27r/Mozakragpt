@@ -2,6 +2,7 @@ package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
+import com.mozakra.app.ui.glass.LocalGlassReducedTransparency
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
 import com.mozakra.app.ui.glass.material.GlassRole
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
@@ -363,6 +364,9 @@ private fun MozakraApp() {
     var glassIntensity by remember {
         mutableFloatStateOf(appSettingsPrefs.getFloat("glass_intensity", 0.35f).coerceIn(0f, 1f))
     }
+    var reduceGlassTransparency by remember {
+        mutableStateOf(appSettingsPrefs.getBoolean("reduce_glass_transparency", false))
+    }
     var flashIndex by remember { mutableIntStateOf(0) }
     var showFlashAnswer by remember { mutableStateOf(false) }
     val reviewPrefs = remember { context.getSharedPreferences("flashcard_review", Context.MODE_PRIVATE) }
@@ -593,7 +597,8 @@ private fun MozakraApp() {
     MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night)) {
         CompositionLocalProvider(
             LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            LocalGlassIntensity provides glassIntensity
+            LocalGlassIntensity provides glassIntensity,
+            LocalGlassReducedTransparency provides reduceGlassTransparency
         ) {
             // Record only the animated background as the optical source.
             // Glass surfaces sample this layer, so blur/refraction bend the pixels
@@ -712,7 +717,12 @@ private fun MozakraApp() {
                                     glassIntensity = it
                                     appSettingsPrefs.edit().putFloat("glass_intensity", it).apply()
                                 },
-                                { route = "profile" }
+                                { route = "profile" },
+                                reduceGlassTransparency,
+                                {
+                                    reduceGlassTransparency = it
+                                    appSettingsPrefs.edit().putBoolean("reduce_glass_transparency", it).apply()
+                                }
                             )
                             "flashcards" -> FlashcardsScreen(
                                 arabic, flashIndex, showFlashAnswer, flashDueTimes[flashIndex] ?: 0L,
@@ -4107,7 +4117,8 @@ private fun StudyReminderSettings(arabic: Boolean) {
 @Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
-                           setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
+                           setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit,
+                           reduceGlassTransparency: Boolean, setReduceGlassTransparency: (Boolean) -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
@@ -4135,6 +4146,20 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilterChip(selected = arabic, onClick = { setArabic(true) }, label = { Text("العربية") })
                 FilterChip(selected = !arabic, onClick = { setArabic(false) }, label = { Text("English") })
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.VisibilityOff, null, tint = Aqua)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label("تقليل شفافية الزجاج", "Reduce glass transparency", arabic), color = White)
+                    Text(
+                        label("وضع وصول مبسط يقلل التمويه والانكسار مع الحفاظ على وضوح الواجهة.", "Accessibility option that reduces blur and refraction while keeping the interface clear.", arabic),
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
+                Switch(checked = reduceGlassTransparency, onCheckedChange = setReduceGlassTransparency)
             }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
