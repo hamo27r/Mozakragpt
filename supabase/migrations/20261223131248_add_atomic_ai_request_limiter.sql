@@ -1,0 +1,39 @@
+-- Mirrors the atomic server-side AI request limiter deployed to Supabase.
+create or replace function public.consume_ai_request(
+  p_user_id uuid,
+  p_daily_limit integer default 15,
+  p_cooldown_seconds integer default 8
+)
+returns table (allowed boolean, requests_used integer, retry_after_seconds integer)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_now timestamptz := now();
+  v_today date := (now() at time zone 'utc')::date;
+  v_count integer;
+  v_last timestamptz;
+begin
+  if p_user_id is null or p_daily_limit < 1 or p_cooldown_seconds < 0 then
+    raise exception 'Invalid rate-limit arguments';
+  end if;
+  insert into public.ai_usage_limits as current_usage
+    (user_id, utc_day, request_count, last_request_at, updated_at)
+  values (p_user_id, v_today, 1, v_now, v_now)
+  on conflict (user_id) do update
+    set utc_day = v_today,
+        request_count = case when current_usage.utc_day = v_today then current_usage.request_count + 1 else 1 end,
+        last_request_at = v_now,
+        updated_at = v_now
+    where current_usage.utc_day <> v_today
+       or (current_usage.request_count < p_daily_limit and
+          (current_usage.last_request_at is null or current_usage.last_request_at <= v_now - make_interval(secs => p_cooldown_seconds)))
+  returning current_usage.request_count into v_count;
+  if found then return query select true, v_count, 0; return; end if;
+  select request_count, last_request_at into v_count, v_last
+    from public.ai_usage_limits where user_id = p_user_id;
+  return query select false, coalesce(v_count, 0),
+    case when v_last is null then 0 else greatest(1, ceil(extract(epoch from (v_last + make_interval(secs => p_cooldown_seconds) - v_now)))::integer) end;
+end;
+$$;
+revoke all on function public.consume_ai_request(uuid, integer, integer) from public, anon, authenticated;
+grant execute on function public.consume_ai_request(uuid, integer, integer) to service_role;
