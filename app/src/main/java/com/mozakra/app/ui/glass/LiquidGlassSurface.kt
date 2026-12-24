@@ -79,6 +79,7 @@ fun LiquidGlassSurface(
     val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance, intensity)
     val lightAngle = rememberGlassLightAngle(enabled = dockMaterial)
     val backdrop = LocalLiquidGlassBackdrop.current
+    val context = LocalContext.current
     // Keep the full optical pipeline on capable devices, but honour platform and power limits.
     // This also makes the material's documented Flat/Blur/Full tiers affect the live renderer.
     val powerManager = remember(context) {
