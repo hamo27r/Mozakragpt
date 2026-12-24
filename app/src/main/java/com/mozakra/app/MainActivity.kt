@@ -1842,11 +1842,11 @@ private fun PlannerScreen(
                         planError = if (arabic) "الأولوية والضعف يجب أن يكونا من 1 إلى 5 لكل مهمة." else "Priority and weakness must be from 1 to 5 for every task."
                     } else {
                         val source = buildString {
-                            appendLine("Create a study timetable for \${days} days, with a maximum of \${dailyMinutes} study minutes per day.")
-                            appendLine("Estimated duration per task: \${minutesPerTopic.toIntOrNull()?.coerceIn(5, 240) ?: 30} minutes.")
+                            appendLine("Create a study timetable for ${days} days, with a maximum of ${dailyMinutes} study minutes per day.")
+                            appendLine("Estimated duration per task: ${minutesPerTopic.toIntOrNull()?.coerceIn(5, 240) ?: 30} minutes.")
                             appendLine("Student tasks, priority and weakness scores (1=low, 5=high):")
                             sourceTasks.forEach { task ->
-                                appendLine("- \$task | priority \${taskPriorities[task] ?: "3"}/5 | weakness \${taskWeaknesses[task] ?: "3"}/5")
+                                appendLine("- $task | priority ${taskPriorities[task] ?: "3"}/5 | weakness ${taskWeaknesses[task] ?: "3"}/5")
                             }
                             appendLine("Distribute all feasible tasks realistically. Do not invent subjects, topics or exam dates.")
                         }
@@ -2110,7 +2110,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                                     chunk,
                                     if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
                                     null,
-                                    "mozakra-audio-lesson-\$index"
+                                    "mozakra-audio-lesson-$index"
                                 )
                             }
                         },
