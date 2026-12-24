@@ -179,7 +179,19 @@ private fun ensureArabicTessdata(context: Context): File {
             throw IllegalStateException("Arabic OCR model is larger than expected.")
         }
         connection.inputStream.use { input ->
-            FileOutputStream(temporaryFile).use { output -> input.copyTo(output) }
+            FileOutputStream(temporaryFile).use { output ->
+                val buffer = ByteArray(8192)
+                var totalBytes = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    totalBytes += count
+                    if (totalBytes > 20_000_000L) {
+                        throw IllegalStateException("Arabic OCR model exceeds the 20 MB download limit.")
+                    }
+                    output.write(buffer, 0, count)
+                }
+            }
         }
         if (temporaryFile.length() < 100_000L ||
             (expectedLength > 0L && temporaryFile.length() != expectedLength)) {
