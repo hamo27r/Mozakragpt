@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.app.ActivityManager
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.runtime.Composable
@@ -23,6 +25,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.drawBackdrop
+import com.mozakra.app.ui.glass.backdrop.isRenderEffectSupported
+import com.mozakra.app.ui.glass.backdrop.isRuntimeShaderSupported
 import com.mozakra.app.ui.glass.backdrop.effects.blur
 import com.mozakra.app.ui.glass.backdrop.effects.colorControls
 import com.mozakra.app.ui.glass.backdrop.effects.lens
@@ -31,6 +35,7 @@ import com.mozakra.app.ui.glass.backdrop.highlight.HighlightStyle
 import com.mozakra.app.ui.glass.backdrop.shadow.Shadow
 import com.mozakra.app.ui.glass.material.GlassMaterial
 import com.mozakra.app.ui.glass.material.GlassRole
+import com.mozakra.app.ui.glass.material.GlassTier
 import com.mozakra.app.ui.glass.material.ExhaleGlassTokens
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,23 +80,39 @@ fun LiquidGlassSurface(
     val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance, intensity)
     val lightAngle = rememberGlassLightAngle(enabled = dockMaterial)
     val backdrop = LocalLiquidGlassBackdrop.current
-    val capturedGlass = if (backdrop != null) {
+    // Keep the full optical pipeline on capable devices, but honour platform and power limits.
+    // This also makes the material's documented Flat/Blur/Full tiers affect the live renderer.
+    val powerManager = remember(context) {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    val activityManager = remember(context) {
+        context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    }
+    val glassTier = GlassMaterial.tier(
+        blur = isRenderEffectSupported(),
+        refraction = isRuntimeShaderSupported(),
+        batterySaver = powerManager?.isPowerSaveMode == true,
+        lowRam = activityManager?.isLowRamDevice == true
+    )
+    val capturedGlass = if (backdrop != null && glassTier != GlassTier.Flat) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                // Saturation and a light frost precede the rounded-edge lens refraction.
+                // Saturation and frost are available on API 31+.
                 colorControls(saturation = glassSpec.saturation)
-                // Use each material role's authored blur and capture resolution.
                 // Small surfaces are sampled below full resolution to reduce GPU cost;
                 // the dock stays at full resolution so its moving edge remains crisp.
                 blur((glassSpec.blurDp * intensity.blurScale).dp.toPx())
-                lens(
-                    refractionHeight = (glassSpec.refractionHeightDp * intensity.refractionScale).dp.toPx(),
-                    refractionAmount = (glassSpec.refractionAmountDp * intensity.refractionScale).dp.toPx(),
-                    depthEffect = true,
-                    chromaticAberrationAmount = glassSpec.chromaticAberration
-                )
+                // AGSL refraction is API 33+. Older devices retain the same material and blur.
+                if (glassTier == GlassTier.Full) {
+                    lens(
+                        refractionHeight = (glassSpec.refractionHeightDp * intensity.refractionScale).dp.toPx(),
+                        refractionAmount = (glassSpec.refractionAmountDp * intensity.refractionScale).dp.toPx(),
+                        depthEffect = true,
+                        chromaticAberrationAmount = glassSpec.chromaticAberration
+                    )
+                }
             },
             highlight = {
                 Highlight(
