@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -4173,7 +4174,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
                 label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
-                label("بيانات المذاكرة محفوظة محليًا، ويمكنك إنشاء نسخة احتياطية سحابية يدويًا مرتبطة بجلسة حسابك الحالية. تسجيل الدخول الدائم بالبريد غير مفعّل بعد.", "Study data is stored locally, and you can create a manual cloud backup linked to your current app session. Permanent email sign-in is not enabled yet.", arabic)),
+                label("بيانات المذاكرة محفوظة محليًا، ويمكنك ربط حساب الضيف ببريدك من صفحة الملف الشخصي، وإنشاء نسخة احتياطية سحابية يدويًا.", "Study data is stored locally. You can link your guest account to an email in Profile and create a manual cloud backup.", arabic)),
             Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
                 label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
         ).forEach { (icon, title, description) ->
@@ -4210,36 +4211,48 @@ private fun ProfileScreen(arabic: Boolean) {
     val scope = rememberCoroutineScope()
     var displayName by remember { mutableStateOf("") }
     var isAnonymous by remember { mutableStateOf(true) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var profileMessage by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(false) }
+    var confirmSignIn by remember { mutableStateOf(false) }
+
+    fun showMessage(value: String, error: Boolean = false) {
+        message = value
+        messageIsError = error
+    }
 
     LaunchedEffect(Unit) {
-        busy = true
         runCatching { UserProfileClient.get(context) }
             .onSuccess {
                 displayName = it.displayName
                 isAnonymous = it.isAnonymous
             }
             .onFailure {
-                profileMessage = it.localizedMessage ?: label("تعذر تحميل الحساب.", "Could not load your account.", arabic)
+                showMessage(it.localizedMessage ?: label("تعذر تحميل الحساب.", "Could not load your account.", arabic), true)
             }
-        busy = false
+        loading = false
     }
 
     ScreenColumn {
-        Box(Modifier.size(78.dp).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.4f)))),
-            contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(78.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.4f)))),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(Icons.Rounded.Person, null, tint = White, modifier = Modifier.size(38.dp))
         }
         Text(label("حسابك في Mozakra", "Your Mozakra account", arabic),
             color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("ملفك الشخصي", "Your profile", arabic),
                 color = White, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = displayName,
-                onValueChange = { displayName = it.take(60); profileMessage = null },
+                onValueChange = { displayName = it.take(60); message = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(label("الاسم الظاهر", "Display name", arabic)) },
@@ -4253,16 +4266,16 @@ private fun ProfileScreen(arabic: Boolean) {
                 onClick = {
                     if (!busy && displayName.isNotBlank()) {
                         busy = true
-                        profileMessage = null
+                        message = null
                         scope.launch {
                             runCatching { UserProfileClient.update(context, displayName) }
                                 .onSuccess {
                                     displayName = it.displayName
                                     isAnonymous = it.isAnonymous
-                                    profileMessage = label("تم حفظ الاسم على حسابك.", "Profile name saved.", arabic)
+                                    showMessage(label("تم حفظ الاسم على حسابك.", "Profile name saved.", arabic))
                                 }
                                 .onFailure {
-                                    profileMessage = it.localizedMessage ?: label("تعذر حفظ الاسم.", "Could not save profile.", arabic)
+                                    showMessage(it.localizedMessage ?: label("تعذر حفظ الاسم.", "Could not save profile.", arabic), true)
                                 }
                             busy = false
                         }
@@ -4275,20 +4288,192 @@ private fun ProfileScreen(arabic: Boolean) {
                 Spacer(Modifier.width(8.dp))
                 Text(label("حفظ الاسم", "Save name", arabic))
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
-            Text(
-                if (isAnonymous)
-                    label(
-                        "حسابك الحالي مجهول ومربوط بجلسة هذا التطبيق. تسجيل الدخول الدائم وربط البريد أو مزود خارجي لم يُفعّل بعد.",
-                        "Your current account is anonymous and tied to this app session. Permanent sign-in and email or provider linking are not enabled yet.",
-                        arabic
-                    )
-                else label("حساب موثّق", "Verified account", arabic),
-                color = Muted, fontSize = 12.sp
-            )
-            profileMessage?.let {
-                Text(it, color = if (it.contains("تعذر") || it.contains("Could not")) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp)
+            if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            message?.let {
+                Text(it, color = if (messageIsError) Color(0xFFFFB4AB) else Mint, fontSize = 12.sp)
             }
         }
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("حالة الحساب", "Account status", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(
+                if (isAnonymous)
+                    label("حساب ضيف — بياناتك مرتبطة بجلسة هذا التطبيق حاليًا.",
+                        "Guest account — your account is currently tied to this app session.", arabic)
+                else
+                    label("حساب دائم مرتبط بالبريد الإلكتروني.",
+                        "Permanent account linked to an email address.", arabic),
+                color = Aqua, fontSize = 13.sp
+            )
+            if (isAnonymous) {
+                Text(
+                    label(
+                        "اربط حساب الضيف ببريدك وكلمة مرور للاحتفاظ بنفس الحساب وبياناته، واستخدامه على جهاز آخر بعد تأكيد البريد.",
+                        "Link this guest account to an email and password. This preserves the same account and its data for use on another device after email confirmation.",
+                        arabic
+                    ),
+                    color = Muted, fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it.take(254); message = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(label("البريد الإلكتروني", "Email address", arabic)) }
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it.take(128); message = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text(label("كلمة المرور (8 أحرف على الأقل)", "Password (at least 8 characters)", arabic)) }
+                )
+                Button(
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            message = null
+                            messageIsError = false
+                            scope.launch {
+                                runCatching {
+                                    SupabaseAuthSession.linkCurrentGuestToEmail(context, email, password)
+                                }.onSuccess { linkResult ->
+                                    password = ""
+                                    showMessage(
+                                        if (linkResult.confirmationRequired)
+                                            label(
+                                                "أرسلنا رسالة تأكيد إلى ${linkResult.email}. افتحها لإكمال ربط الحساب، ولا تحذف التطبيق قبل التأكيد.",
+                                                "A confirmation email was sent to ${linkResult.email}. Open it to finish linking, and keep the app installed until you confirm.",
+                                                arabic
+                                            )
+                                        else label("تم ربط الحساب بالبريد الإلكتروني.", "Your account is now linked to your email.", arabic)
+                                    )
+                                    runCatching { UserProfileClient.get(context) }
+                                        .onSuccess {
+                                            displayName = it.displayName
+                                            isAnonymous = it.isAnonymous
+                                        }
+                                }.onFailure {
+                                    showMessage(it.localizedMessage ?: label("تعذر ربط الحساب.", "Could not link account.", arabic), true)
+                                }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy && email.isNotBlank() && password.length >= 8,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Link, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("ربط حساب الضيف بالبريد", "Link guest account", arabic))
+                }
+            } else {
+                Text(
+                    label(
+                        "يمكنك تسجيل الدخول بهذا البريد على جهاز آخر لاستعادة حسابك وبيانات المزامنة.",
+                        "Sign in with this email on another device to access your account and synced data.",
+                        arabic
+                    ),
+                    color = Muted, fontSize = 12.sp
+                )
+            }
+            OutlinedButton(
+                onClick = { confirmSignIn = true },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Login, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("تسجيل الدخول بحساب موجود", "Sign in to an existing account", arabic))
+            }
+        }
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("حماية بياناتك", "Your data", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(
+                label(
+                    "ربط البريد يحافظ على معرّف حساب الضيف نفسه. تسجيل الدخول بحساب مختلف يغيّر الحساب السحابي المستخدم، لكنه لا يحذف ملفاتك المحلية. راجع الحساب النشط قبل رفع نسخة احتياطية.",
+                    "Linking email keeps the same guest user ID. Signing into a different account changes the cloud account, but does not delete local files. Check the active account before uploading a backup.",
+                    arabic
+                ),
+                color = Muted, fontSize = 12.sp
+            )
+        }
+    }
+
+    if (confirmSignIn) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmSignIn = false },
+            title = { Text(label("تسجيل الدخول", "Sign in", arabic)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(label(
+                        "سيتم استبدال جلسة الحساب الحالية بالحساب الذي تدخله. أدخل بيانات حسابك الدائم.",
+                        "This replaces the current session with the account you enter. Use your permanent account credentials.",
+                        arabic
+                    ))
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it.take(254) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(label("البريد الإلكتروني", "Email address", arabic)) }
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it.take(128) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        label = { Text(label("كلمة المرور", "Password", arabic)) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+                    onClick = {
+                        confirmSignIn = false
+                        busy = true
+                        message = null
+                        messageIsError = false
+                        scope.launch {
+                            runCatching {
+                                SupabaseAuthSession.signInWithEmailPassword(context, email, password)
+                            }.onSuccess {
+                                password = ""
+                                showMessage(label("تم تسجيل الدخول واستعادة الحساب.", "Signed in and restored your account.", arabic))
+                                runCatching { UserProfileClient.get(context) }
+                                    .onSuccess {
+                                        isAnonymous = it.isAnonymous
+                                        displayName = it.displayName
+                                    }
+                                    .onFailure {
+                                        showMessage(
+                                            label(
+                                                "تم تسجيل الدخول، لكن تعذر تحميل الملف الشخصي الآن.",
+                                                "Signed in, but the profile could not be loaded yet.",
+                                                arabic
+                                            ),
+                                            true
+                                        )
+                                    }
+                            }.onFailure {
+                                showMessage(it.localizedMessage ?: label("فشل تسجيل الدخول.", "Sign-in failed.", arabic), true)
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text(label("دخول", "Sign in", arabic)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!busy) confirmSignIn = false }) {
+                    Text(label("إلغاء", "Cancel", arabic))
+                }
+            }
+        )
     }
 }
