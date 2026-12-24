@@ -54,6 +54,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 val LocalGlassIntensity = compositionLocalOf { ExhaleGlassTokens.DefaultIntensity }
+val LocalGlassReducedTransparency = compositionLocalOf { false }
 val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 /**
@@ -92,6 +93,7 @@ fun LiquidGlassSurface(
         blur = isRenderEffectSupported(),
         refraction = isRuntimeShaderSupported(),
         batterySaver = powerManager?.isPowerSaveMode == true,
+        reduceTransparency = LocalGlassReducedTransparency.current,
         lowRam = activityManager?.isLowRamDevice == true
     )
     val capturedGlass = if (backdrop != null && glassTier != GlassTier.Flat) {
