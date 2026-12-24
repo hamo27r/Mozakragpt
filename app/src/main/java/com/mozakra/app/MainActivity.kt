@@ -382,6 +382,9 @@ private fun MozakraApp() {
     var completedTasks by remember {
         mutableStateOf(plannerPrefs.getStringSet("completed", emptySet())?.toSet() ?: emptySet())
     }
+    var plannerAiPlan by remember { mutableStateOf(plannerPrefs.getString("ai_plan", "").orEmpty()) }
+    var plannerAiBusy by remember { mutableStateOf(false) }
+    var plannerAiError by remember { mutableStateOf<String?>(null) }
     val quizStatsPrefs = remember { context.getSharedPreferences("quiz_stats", Context.MODE_PRIVATE) }
     var quizAttempts by remember { mutableIntStateOf(quizStatsPrefs.getInt("attempts", 0)) }
     var quizCorrect by remember { mutableIntStateOf(quizStatsPrefs.getInt("correct", 0)) }
@@ -406,6 +409,7 @@ private fun MozakraApp() {
     var pdfSummary by remember { mutableStateOf("") }
     var pdfQuestions by remember { mutableStateOf("") }
     var pdfExamAnalysis by remember { mutableStateOf("") }
+    var pdfAudioLesson by remember { mutableStateOf("") }
     var pdfAiBusy by remember { mutableStateOf(false) }
     var pdfAiError by remember { mutableStateOf<String?>(null) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
@@ -416,6 +420,10 @@ private fun MozakraApp() {
         if (uri != null) {
             pdfText = ""
             pdfAnswer = ""
+            pdfSummary = ""
+            pdfQuestions = ""
+            pdfExamAnalysis = ""
+            pdfAudioLesson = ""
             chatSent = false
             pdfError = null
             pdfLoading = true
@@ -475,6 +483,10 @@ private fun MozakraApp() {
             pdfText = ""
             pdfAnswer = ""
             pdfSummary = ""
+            pdfQuestions = ""
+            pdfExamAnalysis = ""
+            pdfAudioLesson = ""
+            pdfSummary = ""
             pdfExamAnalysis = ""
             chatSent = false
             pdfError = null
@@ -525,6 +537,10 @@ private fun MozakraApp() {
         if (uri != null) {
             pdfText = ""
             pdfAnswer = ""
+            pdfSummary = ""
+            pdfQuestions = ""
+            pdfExamAnalysis = ""
+            pdfAudioLesson = ""
             pdfSummary = ""
             chatSent = false
             pdfError = null
@@ -816,6 +832,30 @@ private fun MozakraApp() {
                             )
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
+                                aiPlan = plannerAiPlan,
+                                aiBusy = plannerAiBusy,
+                                aiError = plannerAiError,
+                                onGenerateAiPlan = { source ->
+                                    if (!plannerAiBusy) {
+                                        plannerAiBusy = true
+                                        plannerAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.STUDY_PLAN, source,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess {
+                                                plannerAiPlan = it
+                                                plannerPrefs.edit().putString("ai_plan", it).apply()
+                                                recordStudyActivity(context, "planner")
+                                            }.onFailure {
+                                                plannerAiError = it.localizedMessage ?: "Could not generate the AI study plan."
+                                            }
+                                            plannerAiBusy = false
+                                        }
+                                    }
+                                },
                                 onToggle = { task, checked ->
                                     if (checked) recordStudyActivity(context, "planner")
                                     completedTasks = if (checked) completedTasks + task else completedTasks - task
@@ -869,7 +909,7 @@ private fun MozakraApp() {
                                     }
                                 },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
-                                pdfSummary, pdfQuestions, pdfExamAnalysis, pdfAiBusy, pdfAiError,
+                                pdfSummary, pdfQuestions, pdfExamAnalysis, pdfAudioLesson, pdfAiBusy, pdfAiError,
                                 {
                                     if (!pdfAiBusy) {
                                         pdfAiBusy = true
@@ -914,6 +954,22 @@ private fun MozakraApp() {
                                                 ).answer
                                             }.onSuccess { pdfExamAnalysis = it }
                                              .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.AUDIO_LESSON, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfAudioLesson = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI audio lesson is unavailable." }
                                             pdfAiBusy = false
                                         }
                                     }
@@ -1693,7 +1749,11 @@ private fun PlannerScreen(
     onToggle: (String, Boolean) -> Unit,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
-    onReplaceGeneratedPlan: (List<String>) -> Unit
+    onReplaceGeneratedPlan: (List<String>) -> Unit,
+    aiPlan: String,
+    aiBusy: Boolean,
+    aiError: String?,
+    onGenerateAiPlan: (String) -> Unit
 ) {
     var newTask by remember { mutableStateOf("") }
     var planDays by remember { mutableStateOf("7") }
@@ -1816,6 +1876,54 @@ private fun PlannerScreen(
                 modifier = Modifier.fillMaxWidth()
             ) { Text(label("إنشاء / تحديث الجدول", "Generate / refresh schedule", arabic)) }
             planError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+            OutlinedButton(
+                onClick = {
+                    val sourceTasks = tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }
+                    val days = planDays.toIntOrNull()
+                    val dailyMinutes = minutesPerDay.toIntOrNull()
+                    if (sourceTasks.isEmpty()) {
+                        planError = if (arabic) "أضف مهامك أولًا." else "Add your study tasks first."
+                    } else if (days == null || days !in 1..30 || dailyMinutes == null || dailyMinutes !in 15..600) {
+                        planError = if (arabic) "حدد من 1 إلى 30 يومًا و15 إلى 600 دقيقة يوميًا." else "Choose 1–30 days and 15–600 minutes per day."
+                    } else if (sourceTasks.any { task ->
+                        val priority = (taskPriorities[task] ?: "3").toIntOrNull()
+                        val weakness = (taskWeaknesses[task] ?: "3").toIntOrNull()
+                        priority == null || priority !in 1..5 || weakness == null || weakness !in 1..5
+                    }) {
+                        planError = if (arabic) "الأولوية والضعف يجب أن يكونا من 1 إلى 5 لكل مهمة." else "Priority and weakness must be from 1 to 5 for every task."
+                    } else {
+                        val source = buildString {
+                            appendLine("Create a study timetable for ${days} days, with a maximum of ${dailyMinutes} study minutes per day.")
+                            appendLine("Estimated duration per task: ${minutesPerTopic.toIntOrNull()?.coerceIn(5, 240) ?: 30} minutes.")
+                            appendLine("Student tasks, priority and weakness scores (1=low, 5=high):")
+                            sourceTasks.forEach { task ->
+                                appendLine("- $task | priority ${taskPriorities[task] ?: "3"}/5 | weakness ${taskWeaknesses[task] ?: "3"}/5")
+                            }
+                            appendLine("Distribute all feasible tasks realistically. Do not invent subjects, topics or exam dates.")
+                        }
+                        onGenerateAiPlan(source)
+                    }
+                },
+                enabled = !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (aiBusy) CircularProgressIndicator(Modifier.size(18.dp), color = Aqua, strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.AutoAwesome, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("أنشئ خطة ذكية بالذكاء الاصطناعي", "Generate AI study plan", arabic))
+            }
+            if (aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            aiError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+        }
+        if (aiPlan.isNotBlank()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("خطة المذاكرة الذكية", "AI study plan", arabic),
+                    color = Aqua, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(aiPlan, color = White, fontSize = 13.sp)
+                Text(label("الخطة اقتراح قابل للتعديل؛ راجع توزيع الوقت قبل الالتزام به.",
+                    "This is an editable suggestion; review the time allocation before following it.",
+                    arabic), color = Muted, fontSize = 11.sp)
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -1898,8 +2006,10 @@ private fun PlannerScreen(
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
-                         pdfSummary: String, pdfQuestions: String, pdfExamAnalysis: String, aiBusy: Boolean, aiError: String?,
+                         pdfSummary: String, pdfQuestions: String, pdfExamAnalysis: String, pdfAudioLesson: String,
+                         aiBusy: Boolean, aiError: String?,
                          onSummarize: () -> Unit, onGenerateQuestions: () -> Unit, onAnalyzeExam: () -> Unit,
+                         onGenerateAudioLesson: () -> Unit,
                          onPickImage: () -> Unit, onPickText: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
@@ -2018,12 +2128,63 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                 Spacer(Modifier.width(8.dp))
                 Text(label("حلل نمط الامتحان ومستوى الصعوبة", "Analyze past-exam style and difficulty", arabic))
             }
+            OutlinedButton(
+                onClick = onGenerateAudioLesson,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Headphones, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("حوّل المحاضرة إلى درس صوتي", "Create an audio lesson", arabic))
+            }
             if (aiBusy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
                 Text(label("الذكاء الاصطناعي بيجهز النتيجة...", "AI is preparing your result...", arabic), color = Muted, fontSize = 12.sp)
             }
             if (aiError != null) {
                 Text(aiError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+            if (pdfAudioLesson.isNotBlank()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("الدرس الصوتي", "Audio lesson", arabic),
+                        color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfAudioLesson, color = White, fontSize = 13.sp)
+                    Button(
+                        onClick = {
+                            val languageResult = textToSpeech.setLanguage(if (arabic) Locale("ar") else Locale.US)
+                            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                textToSpeech.language = Locale.getDefault()
+                            }
+                            splitTextForSpeech(pdfAudioLesson).forEachIndexed { index, chunk ->
+                                textToSpeech.speak(
+                                    chunk,
+                                    if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                                    null,
+                                    "mozakra-audio-lesson-$index"
+                                )
+                            }
+                        },
+                        enabled = ttsReady,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label("استمع للدرس", "Play audio lesson", arabic))
+                    }
+                    OutlinedButton(
+                        onClick = { textToSpeech.stop() },
+                        enabled = ttsReady,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.StopCircle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label("إيقاف الدرس", "Stop lesson", arabic))
+                    }
+                    Text(label("النص الصوتي مولّد من المحاضرة، والصوت يُقرأ بمحرك النطق الموجود على جهازك.",
+                        "The lesson script is generated from your lecture and spoken by your device's text-to-speech engine.", arabic),
+                        color = Muted, fontSize = 11.sp)
+                }
             }
             if (pdfExamAnalysis.isNotBlank()) {
                 GlassPanel(Modifier.fillMaxWidth()) {
