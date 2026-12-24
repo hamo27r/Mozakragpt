@@ -28,8 +28,9 @@ begin
         last_request_at = v_now,
         updated_at = v_now
     where current_usage.utc_day <> v_today
-       or (current_usage.request_count < p_daily_limit and
-           (current_usage.last_request_at is null or current_usage.last_request_at <= v_now - pg_catalog.make_interval(secs => p_cooldown_seconds)))
+       or (current_usage.request_count < p_daily_limit
+           and (current_usage.last_request_at is null
+                or current_usage.last_request_at <= v_now - pg_catalog.make_interval(secs => p_cooldown_seconds)))
   returning current_usage.request_count into v_count;
 
   if found then
@@ -38,14 +39,24 @@ begin
   end if;
 
   select request_count, last_request_at into v_count, v_last
-    from public.ai_usage_limits
-    where user_id = p_user_id;
+  from public.ai_usage_limits where user_id = p_user_id;
 
-  return query select false, coalesce(v_count, 0),
-    case
-      when v_last is null then 0
-      else greatest(1, ceil(extract(epoch from (v_last + pg_catalog.make_interval(secs => p_cooldown_seconds) - v_now)))::integer)
-    end;
+  return query
+    select false,
+           coalesce(v_count, 0),
+           case
+             when v_count >= p_daily_limit then greatest(
+               1,
+               ceil(extract(epoch from (
+                 ((pg_catalog.date_trunc('day', v_now at time zone 'utc') + interval '1 day') at time zone 'utc') - v_now
+               )))::integer
+             )
+             when v_last is null then 0
+             else greatest(
+               1,
+               ceil(extract(epoch from (v_last + pg_catalog.make_interval(secs => p_cooldown_seconds) - v_now)))::integer
+             )
+           end;
 end;
 $$;
 
