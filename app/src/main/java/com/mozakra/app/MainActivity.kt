@@ -420,6 +420,10 @@ private fun MozakraApp() {
         if (uri != null) {
             pdfText = ""
             pdfAnswer = ""
+            pdfSummary = ""
+            pdfQuestions = ""
+            pdfExamAnalysis = ""
+            pdfAudioLesson = ""
             chatSent = false
             pdfError = null
             pdfLoading = true
@@ -479,6 +483,10 @@ private fun MozakraApp() {
             pdfText = ""
             pdfAnswer = ""
             pdfSummary = ""
+            pdfQuestions = ""
+            pdfExamAnalysis = ""
+            pdfAudioLesson = ""
+            pdfSummary = ""
             pdfExamAnalysis = ""
             chatSent = false
             pdfError = null
@@ -529,6 +537,10 @@ private fun MozakraApp() {
         if (uri != null) {
             pdfText = ""
             pdfAnswer = ""
+            pdfSummary = ""
+            pdfQuestions = ""
+            pdfExamAnalysis = ""
+            pdfAudioLesson = ""
             pdfSummary = ""
             chatSent = false
             pdfError = null
