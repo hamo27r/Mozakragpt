@@ -1,15 +1,15 @@
 name: Android Build
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/liquid-glass-foundation" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "feature/liquid-glass-foundation" ]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: mozakragpt-android-build
-  cancel-in-progress: false
+  group: mozakragpt-android-build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,10 +23,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Build debug APK
-        run: gradle --no-daemon --console=plain --stacktrace assembleDebug
-      - name: Upload APK
+      - name: Run Android checks and build debug APK
+        run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest lintDebug assembleDebug
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: mozakra-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Firebase backend tests when backend source is present
+        shell: bash
+        run: |
+          if [ -f functions/package.json ]; then
+            npm --prefix functions install --no-audit --no-fund
+            npm --prefix functions test
+          else
+            echo "Backend source is not part of this revision; skipping."
+          fi

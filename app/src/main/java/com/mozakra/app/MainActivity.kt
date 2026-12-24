@@ -1,5 +1,14 @@
 package com.mozakra.app
 
+import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.LocalGlassIntensity
+import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
+import com.mozakra.app.ui.glass.material.GlassRole
+import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
+import com.mozakra.app.ui.motion.MotionTokens
+import androidx.compose.animation.core.animateFloatAsState
+
 import android.os.Bundle
 import android.content.Context
 import android.graphics.Bitmap
@@ -12,6 +21,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import android.content.Intent
@@ -19,6 +29,7 @@ import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import android.net.Uri
@@ -32,6 +43,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -55,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -73,10 +91,49 @@ private val White = Color(0xFFF5F8FF)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
+private fun recordStudyActivity(context: Context) {
+    val prefs = context.getSharedPreferences("study_community", Context.MODE_PRIVATE)
+    val today = java.time.LocalDate.now().toEpochDay()
+    val existing = prefs.getStringSet("activity_days", emptySet())
+        ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
+    val updated = StudyActivityTracker.recordDay(existing, today)
+    prefs.edit().putStringSet("activity_days", updated.map { it.toString() }.toSet()).apply()
+}
+
+private fun loadTopicPerformance(prefs: android.content.SharedPreferences): Map<String, TopicPerformance> =
+    prefs.getStringSet("topics", emptySet()).orEmpty().associateWith { topic ->
+        TopicPerformance(
+            attempts = prefs.getInt("attempts_$topic", 0).coerceAtLeast(0),
+            correct = prefs.getInt("correct_$topic", 0).coerceAtLeast(0)
+        )
+    }
+
 private data class PdfReadResult(
     val text: String,
     val ocrUnavailable: Boolean
 )
+
+private fun extractPlainText(context: Context, uri: Uri): PdfReadResult {
+    val output = StringBuilder()
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalStateException("Unable to open this text file.")
+    input.use { stream ->
+        InputStreamReader(stream, Charsets.UTF_8).buffered().use { reader ->
+            val buffer = CharArray(4096)
+            var remaining = 100_000
+            while (remaining > 0) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, remaining))
+                if (count < 0) break
+                output.append(buffer, 0, count)
+                remaining -= count
+            }
+        }
+    }
+    return PdfReadResult(
+        preparePlainTextSource(output.toString()),
+        ocrUnavailable = false
+    )
+}
 
 private fun ensureArabicTessdata(context: Context): File {
     val dataRoot = File(context.filesDir, "tesseract")
@@ -215,39 +272,6 @@ private fun extractPdfText(context: Context, uri: Uri): PdfReadResult {
     return PdfReadResult(output.toString().take(30000), ocrUnavailable)
 }
 
-private fun buildLocalPdfSummary(text: String): String {
-    val stopWords = setOf(
-        "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
-        "have", "has", "into", "their", "there", "which", "when", "where", "what",
-        "من", "في", "على", "الى", "إلى", "عن", "هو", "هي", "هذا", "هذه", "ذلك",
-        "التي", "الذي", "كما", "مع", "كان", "تكون", "يكون", "بين", "بعد", "قبل"
-    )
-    val sentences = text.split(Regex("(?=\\[صفحة \\d+\\])|[\\n.!?؟؛]+"))
-        .map { it.replace("[OCR]", "").trim() }
-        .filter { it.length >= 35 }
-        .mapIndexed { index, sentence ->
-            val page = Regex("\\[صفحة (\\d+)\\]").find(sentence)?.groupValues?.get(1) ?: "؟"
-            val body = sentence.replace(Regex("^\\[صفحة \\d+\\]"), "").trim()
-            val words = body.lowercase()
-                .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
-                .replace(Regex("[أإآ]"), "ا").replace("ى", "ي")
-                .split(Regex("[^\\p{L}\\p{N}]+"))
-                .filter { it.length > 2 && it !in stopWords }
-            Triple(index, page, Pair(body, words))
-        }
-        .filter { it.third.second.size >= 4 }
-    if (sentences.isEmpty()) return "لم نعثر على جمل كافية لتكوين ملخص أولي."
-    val frequencies = sentences.flatMap { it.third.second }.groupingBy { it }.eachCount()
-    val ranked = sentences.map { item ->
-        val words = item.third.second
-        val score = words.sumOf { 1.0 / (words.size.coerceAtLeast(1)) * (frequencies[it] ?: 1) }
-        item to score
-    }.sortedByDescending { it.second }.take(6).sortedBy { it.first.first }
-    return ranked.mapIndexed { index, pair ->
-        "${index + 1}. صفحة ${pair.first.second}: ${pair.first.third.first}"
-    }.joinToString("\n\n")
-}
-
 private fun decodeImageForOcr(context: Context, uri: Uri): Bitmap {
     // Read dimensions first so very large camera photos are not decoded at full size.
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -304,31 +328,6 @@ private fun extractImageText(context: Context, uri: Uri): PdfReadResult {
     }
 }
 
-private fun searchPdfPassages(text: String, question: String): String {
-    val normalizedQuestion = question.lowercase()
-        .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
-        .replace(Regex("[أإآ]"), "ا").replace("ى", "ي")
-    val keywords = normalizedQuestion.split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.length > 1 }.distinct()
-    if (keywords.isEmpty()) return "اكتب سؤالًا أوضح يحتوي على كلمات من المحاضرة."
-    val pages = text.split(Regex("(?=\\[صفحة \\d+\\])"))
-    val ranked = pages.flatMap { pageBlock ->
-        val pageNumber = Regex("\\[صفحة (\\d+)\\]").find(pageBlock)?.groupValues?.get(1) ?: "؟"
-        val body = pageBlock.replace(Regex("^\\[صفحة \\d+\\]"), "")
-        body.split(Regex("[\\n.!?؟؛]+")).map { it.trim() }
-            .filter { it.length >= 25 }
-            .map { passage ->
-                val normalized = passage.lowercase()
-                    .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
-                    .replace(Regex("[أإآ]"), "ا").replace("ى", "ي")
-                Triple(passage, pageNumber, keywords.count { normalized.contains(it) })
-            }
-    }.filter { it.third > 0 }.sortedByDescending { it.third }.take(4)
-    return if (ranked.isEmpty()) "لم يتم العثور على مقطع مطابق في النص المستخرج. جرّب كلمات مختلفة."
-    else ranked.joinToString("\n\n") { "صفحة " + it.second + ": " + it.first.take(700) }
-}
-
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -341,9 +340,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MozakraApp() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var route by remember { mutableStateOf("home") }
     val appSettingsPrefs = remember { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) }
     var arabic by remember { mutableStateOf(appSettingsPrefs.getBoolean("arabic", true)) }
+    var glassIntensity by remember {
+        mutableFloatStateOf(appSettingsPrefs.getFloat("glass_intensity", 0.35f).coerceIn(0f, 1f))
+    }
     var flashIndex by remember { mutableIntStateOf(0) }
     var showFlashAnswer by remember { mutableStateOf(false) }
     val reviewPrefs = remember { context.getSharedPreferences("flashcard_review", Context.MODE_PRIVATE) }
@@ -367,6 +370,8 @@ private fun MozakraApp() {
     val quizStatsPrefs = remember { context.getSharedPreferences("quiz_stats", Context.MODE_PRIVATE) }
     var quizAttempts by remember { mutableIntStateOf(quizStatsPrefs.getInt("attempts", 0)) }
     var quizCorrect by remember { mutableIntStateOf(quizStatsPrefs.getInt("correct", 0)) }
+    val topicStatsPrefs = remember { context.getSharedPreferences("quiz_topic_stats", Context.MODE_PRIVATE) }
+    var topicPerformance by remember { mutableStateOf(loadTopicPerformance(topicStatsPrefs)) }
     var quizAnswer by remember { mutableIntStateOf(-1) }
     var quizChecked by remember { mutableStateOf(false) }
     var quizIndex by remember { mutableIntStateOf(0) }
@@ -376,11 +381,18 @@ private fun MozakraApp() {
             ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet())
     }
     var quizOrder by remember { mutableStateOf(quizQuestions.indices.toList()) }
+    var activeQuizQuestions by remember { mutableStateOf(quizQuestions) }
+    var sourceQuizActive by remember { mutableStateOf(false) }
+    var sourceQuizMessage by remember { mutableStateOf<String?>(null) }
     var reviewingMissed by remember { mutableStateOf(false) }
     var chatText by remember { mutableStateOf("") }
     var chatSent by remember { mutableStateOf(false) }
     var pdfAnswer by remember { mutableStateOf("") }
     var pdfSummary by remember { mutableStateOf("") }
+    var pdfQuestions by remember { mutableStateOf("") }
+    var pdfExamAnalysis by remember { mutableStateOf("") }
+    var pdfAiBusy by remember { mutableStateOf(false) }
+    var pdfAiError by remember { mutableStateOf<String?>(null) }
     var selectedPdf by remember { mutableStateOf<String?>(null) }
     var pdfText by remember { mutableStateOf("") }
     var pdfLoading by remember { mutableStateOf(false) }
@@ -407,10 +419,16 @@ private fun MozakraApp() {
                         } else null
                     }
             }.getOrNull()
-            selectedPdf = displayName?.takeIf { it.isNotBlank() } ?: "study-document.pdf"
+            val lectureTitle = displayName?.takeIf { it.isNotBlank() } ?: "study-document.pdf"
+            selectedPdf = lectureTitle
             Thread {
                 val result = runCatching {
                     extractPdfText(context.applicationContext, uri)
+                }
+                val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
+                    runCatching {
+                        LocalLectureLibrary.save(context.applicationContext, lectureTitle, readResult.text, "application/pdf")
+                    }.exceptionOrNull()?.message
                 }
                 Handler(Looper.getMainLooper()).post {
                     pdfLoading = false
@@ -420,6 +438,9 @@ private fun MozakraApp() {
                             pdfError = "Some scanned pages could not be read. Arabic OCR downloads its language model the first time and needs an internet connection for that initial setup."
                         } else if (readResult.text.isBlank()) {
                             pdfError = "No readable text was found in this PDF. Scanned pages may need clearer images."
+                        }
+                        if (librarySaveError != null) {
+                            pdfError = listOfNotNull(pdfError, "Library save: $librarySaveError").joinToString("\n")
                         }
                     }.onFailure {
                         pdfError = it.localizedMessage ?: "Could not read this PDF."
@@ -431,6 +452,57 @@ private fun MozakraApp() {
             pdfText = ""
             pdfLoading = false
             pdfError = null
+        }
+    }
+
+    val textPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pdfText = ""
+            pdfAnswer = ""
+            pdfSummary = ""
+            pdfExamAnalysis = ""
+            chatSent = false
+            pdfError = null
+            pdfLoading = true
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val lectureTitle = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (column >= 0) cursor.getString(column) else null
+                        } else null
+                    }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "study-notes.txt"
+            selectedPdf = lectureTitle
+            Thread {
+                val result = runCatching {
+                    val mimeType = context.contentResolver.getType(uri)
+                    val extracted = StudyDocumentImporter.read(
+                        context.applicationContext, uri, lectureTitle, mimeType
+                    )
+                    PdfReadResult(preparePlainTextSource(extracted), ocrUnavailable = false)
+                }
+                val librarySaveError = result.getOrNull()?.takeIf { it.text.isNotBlank() }?.let { readResult ->
+                    runCatching {
+                        LocalLectureLibrary.save(context.applicationContext, lectureTitle, readResult.text, context.contentResolver.getType(uri) ?: "text/plain")
+                    }.exceptionOrNull()?.message
+                }
+                Handler(Looper.getMainLooper()).post {
+                    pdfLoading = false
+                    result.onSuccess { readResult ->
+                        pdfText = readResult.text
+                        if (readResult.text.isBlank()) {
+                            pdfError = "The selected text file is empty."
+                        }
+                        if (librarySaveError != null) {
+                            pdfError = listOfNotNull(pdfError, "Library save: $librarySaveError").joinToString("\n")
+                        }
+                    }.onFailure { pdfError = it.localizedMessage ?: "Could not read this text file." }
+                }
+            }.start()
         }
     }
 
@@ -473,59 +545,130 @@ private fun MozakraApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night)) {
-        CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            LocalGlassIntensity provides glassIntensity
+        ) {
+            // Record only the animated background as the optical source.
+            // Glass surfaces sample this layer, so blur/refraction bend the pixels
+            // behind each surface instead of rendering a translucent flat tint.
+            val glassBackdrop = rememberLayerBackdrop()
+            // The dock samples the actual page content, while page panels keep the clean ambient source.
+            val pageBackdrop = rememberLayerBackdrop()
             Box(Modifier.fillMaxSize().background(Night)) {
-                AmbientBackdrop()
+                Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
+                    AmbientBackdrop()
+                }
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides pageBackdrop
+                ) {
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
                     bottomBar = {
-                        if (mainTab) FloatingNavigation(route, arabic) { route = it }
-                    }
-                ) { insets ->
-                    Column(Modifier.fillMaxSize().padding(bottom = insets.calculateBottomPadding())) {
-                        if (route !in listOf("home", "library", "progress", "settings")) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(onClick = { route = "home" }) {
-                                    Icon(Icons.Rounded.ArrowBack, null, tint = White)
-                                }
-                                Text(
-                                    when (route) {
-                                        "pdf" -> label("اسأل ملفك", "Ask your PDF", arabic)
-                                        "flashcards" -> label("فلاش كارد", "Flashcards", arabic)
-                                        "quiz" -> label("اختبر نفسك", "Self-test", arabic)
-                                        "planner" -> label("خطة المذاكرة", "Study plan", arabic)
-                                        "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
-                                        "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
-                                        "notes" -> label("ملاحظاتي", "My notes", arabic)
-                                        "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
-                                        "mycards" -> label("بطاقاتي", "My flashcards", arabic)
-                                        "profile" -> label("حسابي", "My account", arabic)
-                                        else -> "Mozakra"
-                                    },
-                                    color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold
-                                )
+                        if (mainTab) {
+                            CompositionLocalProvider(LocalLiquidGlassBackdrop provides pageBackdrop) {
+                                FloatingNavigation(route, arabic) { route = it }
                             }
                         }
-                        when (route) {
+                    }
+                ) { insets ->
+                    Column(
+                        Modifier.fillMaxSize()
+                            .padding(bottom = insets.calculateBottomPadding())
+                            .layerBackdrop(pageBackdrop)
+                    ) {
+                        if (route !in listOf("home", "library", "progress", "settings")) {
+                            GlassPanel(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                materialRole = GlassRole.Header
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(onClick = { route = "home" }) {
+                                        Icon(Icons.Rounded.ArrowBack, null, tint = White)
+                                    }
+                                    Text(
+                                        when (route) {
+                                            "pdf" -> label("اسأل ملفك", "Ask your PDF", arabic)
+                                            "flashcards" -> label("فلاش كارد", "Flashcards", arabic)
+                                            "quiz" -> label("اختبر نفسك", "Self-test", arabic)
+                                            "planner" -> label("خطة المذاكرة", "Study plan", arabic)
+                                            "tutor" -> label("المعلم الذكي", "AI tutor", arabic)
+                                            "groups" -> label("مجتمع المذاكرة", "Study community", arabic)
+                                            "compare" -> label("قارن محاضرتين", "Compare lectures", arabic)
+                                            "notes" -> label("ملاحظاتي", "My notes", arabic)
+                                            "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
+                                            "mycards" -> label("بطاقاتي", "My flashcards", arabic)
+                                            "profile" -> label("حسابي", "My account", arabic)
+                                            else -> "Mozakra"
+                                        },
+                                        color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        AnimatedContent(
+                            targetState = route,
+                            transitionSpec = {
+                                if (initialState in setOf("home", "library", "progress", "settings") &&
+                                    targetState in setOf("home", "library", "progress", "settings")) {
+                                    androidx.compose.animation.EnterTransition.None togetherWith
+                                        androidx.compose.animation.ExitTransition.None
+                                } else {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                }
+                            },
+                            label = "exhale-page-transition"
+                        ) { destination ->
+                        when (destination) {
                             "home" -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
-                            "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it })
+                            "library" -> LibraryScreen(arabic, Modifier.weight(1f), { route = it }) { lecture ->
+                                runCatching { LocalLectureLibrary.read(context, lecture) }
+                                    .onSuccess { text ->
+                                        selectedPdf = lecture.title
+                                        pdfText = text
+                                        pdfSummary = ""
+                                        pdfExamAnalysis = ""
+                                        pdfAnswer = ""
+                                        chatText = ""
+                                        chatSent = false
+                                        pdfError = null
+                                        route = "pdf"
+                                    }
+                                    .onFailure {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            label("تعذر فتح المحاضرة المحفوظة", "Could not open saved lecture", arabic),
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                            }
                             "progress" -> ProgressScreen(
                                 arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
-                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect
+                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect,
+                                topicPerformance
                             )
-                            "settings" -> SettingsScreen(arabic, Modifier.weight(1f), {
-                                arabic = it
-                                appSettingsPrefs.edit().putBoolean("arabic", it).apply()
-                            }, { route = "profile" })
+                            "settings" -> SettingsScreen(
+                                arabic, Modifier.weight(1f), glassIntensity,
+                                {
+                                    arabic = it
+                                    appSettingsPrefs.edit().putBoolean("arabic", it).apply()
+                                },
+                                {
+                                    glassIntensity = it
+                                    appSettingsPrefs.edit().putFloat("glass_intensity", it).apply()
+                                },
+                                { route = "profile" }
+                            )
                             "flashcards" -> FlashcardsScreen(
                                 arabic, flashIndex, showFlashAnswer, flashDueTimes[flashIndex] ?: 0L,
                                 { showFlashAnswer = !showFlashAnswer },
                                 { flashIndex = (flashIndex + 1) % flashQuestions.size; showFlashAnswer = false },
                                 { intervalMillis ->
+                                    recordStudyActivity(context)
                                     val dueAt = System.currentTimeMillis() + intervalMillis
                                     reviewPrefs.edit().putLong("due_$flashIndex", dueAt).apply()
                                     flashDueTimes = flashDueTimes + (flashIndex to dueAt)
@@ -534,22 +677,68 @@ private fun MozakraApp() {
                                 }
                             )
                             "quiz" -> QuizScreen(
-                                arabic, quizIndex, quizOrder, quizAnswer, quizChecked,
-                                missedQuestionIds.size, reviewingMissed,
+                                arabic, quizIndex, quizOrder, activeQuizQuestions, pdfText, quizAnswer, quizChecked,
+                                if (sourceQuizActive) 0 else missedQuestionIds.size, reviewingMissed,
+                                sourceQuizActive, sourceQuizMessage,
+                                onGenerateSourceQuiz = {
+                                    val generated = SourceQuizEngine.generate(pdfText)
+                                    if (generated.isEmpty()) {
+                                        sourceQuizMessage = if (arabic)
+                                            "لم نعثر على جمل كافية أو مصطلحات مناسبة في الملف لإنشاء اختبار موثوق."
+                                        else "Not enough suitable source sentences or terms were found to build a reliable quiz."
+                                    } else {
+                                        activeQuizQuestions = generated.map { item ->
+                                            val answerIndex = item.options.indexOf(item.correctAnswer)
+                                            QuizQuestion(
+                                                questionArabic = item.prompt,
+                                                questionEnglish = item.prompt,
+                                                optionsArabic = item.options,
+                                                optionsEnglish = item.options,
+                                                correctIndex = answerIndex,
+                                                explanationArabic = "المصدر: صفحة ${item.page}. السؤال مبني على جملة من ملفك.",
+                                                explanationEnglish = "Source: page ${item.page}. This question is based on a sentence in your document.",
+                                                sourcePage = item.page
+                                            )
+                                        }
+                                        quizOrder = activeQuizQuestions.indices.toList()
+                                        sourceQuizActive = true
+                                        sourceQuizMessage = if (arabic)
+                                            "تم إنشاء ${generated.size} سؤالًا من محتوى الملف."
+                                        else "${generated.size} questions generated from your document."
+                                        reviewingMissed = false
+                                        quizIndex = 0
+                                        quizAnswer = -1
+                                        quizChecked = false
+                                    }
+                                },
                                 { quizAnswer = it; quizChecked = false },
                                 {
                                     if (!quizChecked) {
+                                        recordStudyActivity(context)
                                         val questionId = quizOrder[quizIndex]
+                                        val currentQuestion = activeQuizQuestions[questionId]
+                                        val wasCorrect = quizAnswer == currentQuestion.correctIndex
+                                        topicPerformance = StudyAnalytics.recordAttempt(
+                                            topicPerformance, currentQuestion.topic, wasCorrect
+                                        )
+                                        val topicResult = topicPerformance.getValue(currentQuestion.topic)
+                                        topicStatsPrefs.edit()
+                                            .putStringSet("topics", topicPerformance.keys)
+                                            .putInt("attempts_${currentQuestion.topic}", topicResult.attempts)
+                                            .putInt("correct_${currentQuestion.topic}", topicResult.correct)
+                                            .apply()
                                         quizAttempts += 1
-                                        if (quizAnswer == quizQuestions[questionId].correctIndex) {
+                                        if (wasCorrect) {
                                             quizCorrect += 1
-                                            missedQuestionIds = missedQuestionIds - questionId
-                                        } else {
+                                            if (!sourceQuizActive) missedQuestionIds = missedQuestionIds - questionId
+                                        } else if (!sourceQuizActive) {
                                             missedQuestionIds = missedQuestionIds + questionId
                                         }
-                                        missedQuizPrefs.edit().putStringSet(
-                                            "question_ids", missedQuestionIds.map { it.toString() }.toSet()
-                                        ).apply()
+                                        if (!sourceQuizActive) {
+                                            missedQuizPrefs.edit().putStringSet(
+                                                "question_ids", missedQuestionIds.map { it.toString() }.toSet()
+                                            ).apply()
+                                        }
                                         quizStatsPrefs.edit()
                                             .putInt("attempts", quizAttempts)
                                             .putInt("correct", quizCorrect)
@@ -559,6 +748,9 @@ private fun MozakraApp() {
                                 },
                                 {
                                     if (quizIndex >= quizOrder.lastIndex) {
+                                        activeQuizQuestions = quizQuestions
+                                        sourceQuizActive = false
+                                        sourceQuizMessage = null
                                         quizOrder = quizQuestions.indices.toList()
                                         reviewingMissed = false
                                         quizIndex = 0
@@ -578,6 +770,9 @@ private fun MozakraApp() {
                                     }
                                 },
                                 {
+                                    activeQuizQuestions = quizQuestions
+                                    sourceQuizActive = false
+                                    sourceQuizMessage = null
                                     quizOrder = quizQuestions.indices.toList()
                                     reviewingMissed = false
                                     quizIndex = 0
@@ -588,6 +783,7 @@ private fun MozakraApp() {
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
                                 onToggle = { task, checked ->
+                                    if (checked) recordStudyActivity(context)
                                     completedTasks = if (checked) completedTasks + task else completedTasks - task
                                     plannerPrefs.edit().putStringSet("completed", completedTasks).apply()
                                 },
@@ -604,27 +800,105 @@ private fun MozakraApp() {
                                         .putString("tasks", plannerTasks.joinToString("\n"))
                                         .putStringSet("completed", completedTasks)
                                         .apply()
+                                },
+                                onReplaceGeneratedPlan = { generated ->
+                                    val retained = plannerTasks.filterNot { it.startsWith("[AUTO_PLAN] ") }
+                                    val nextTasks = retained + generated
+                                    val nextCompleted = completedTasks.intersect(retained.toSet())
+                                    plannerTasks = nextTasks
+                                    completedTasks = nextCompleted
+                                    plannerPrefs.edit()
+                                        .putString("tasks", nextTasks.joinToString("\n"))
+                                        .putStringSet("completed", nextCompleted)
+                                        .apply()
                                 }
                             )
                             "pdf" -> AskPdfScreen(
                                 arabic, chatText,
-                                { chatText = it; chatSent = false; pdfAnswer = "" },
+                                { chatText = it; chatSent = false; pdfAnswer = ""; pdfAiError = null },
                                 chatSent,
-                                { pdfAnswer = searchPdfPassages(pdfText, chatText); chatSent = true },
+                                {
+                                    if (!pdfAiBusy) {
+                                        recordStudyActivity(context)
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.TUTOR, pdfText,
+                                                    if (arabic) "ar" else "en", chatText
+                                                ).answer
+                                            }.onSuccess { answer -> pdfAnswer = answer; chatSent = true }
+                                             .onFailure { error -> pdfAiError = error.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
                                 selectedPdf, pdfText, pdfLoading, pdfError, pdfAnswer,
-                                pdfSummary,
-                                { pdfSummary = buildLocalPdfSummary(pdfText) },
-                                { imagePicker.launch(arrayOf("image/*")) }
+                                pdfSummary, pdfQuestions, pdfExamAnalysis, pdfAiBusy, pdfAiError,
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.SUMMARY, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfSummary = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.QUESTIONS, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfQuestions = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                {
+                                    if (!pdfAiBusy) {
+                                        pdfAiBusy = true
+                                        pdfAiError = null
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                StudyAssistantClient.run(
+                                                    context, StudyAssistantTask.EXAM_ANALYSIS, pdfText,
+                                                    if (arabic) "ar" else "en"
+                                                ).answer
+                                            }.onSuccess { pdfExamAnalysis = it }
+                                             .onFailure { pdfAiError = it.localizedMessage ?: "AI service is unavailable." }
+                                            pdfAiBusy = false
+                                        }
+                                    }
+                                },
+                                { imagePicker.launch(arrayOf("image/*")) },
+                                { textPicker.launch(arrayOf("text/plain", "text/markdown", "text/*", "text/html", "text/rtf", "application/rtf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/csv")) }
                             ) { pdfPicker.launch(arrayOf("application/pdf")) }
                             "tutor" -> TutorScreen(arabic) { route = it }
                             "groups" -> GroupsScreen(arabic)
+                            "compare" -> CompareLecturesScreen(arabic)
                             "notes" -> NotesScreen(arabic)
                             "focus" -> FocusTimerScreen(arabic)
-                            "mycards" -> MyFlashcardsScreen(arabic)
+                            "mycards" -> MyFlashcardsScreen(arabic, pdfText)
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
+                        }
                     }
+                }
                 }
             }
         }
@@ -633,12 +907,34 @@ private fun MozakraApp() {
 
 @Composable
 private fun AmbientBackdrop() {
+    // Slow, restrained light drift gives the captured backdrop real changing detail
+    // for the glass blur/refraction to react to without distracting from content.
+    val transition = rememberInfiniteTransition(label = "ambient-glass-light")
+    val drift by transition.animateFloat(
+        initialValue = -22f,
+        targetValue = 22f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 10_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient-light-drift"
+    )
+    val counterDrift by transition.animateFloat(
+        initialValue = 16f,
+        targetValue = -16f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 13_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient-light-counter-drift"
+    )
+
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.offset((-100).dp, 70.dp).size(280.dp).background(
+        Box(Modifier.offset(x = (-100f + drift).dp, y = 70.dp).size(280.dp).background(
             Brush.radialGradient(listOf(Ice.copy(.22f), Color.Transparent)), CircleShape))
-        Box(Modifier.align(Alignment.TopEnd).offset(100.dp, 250.dp).size(300.dp).background(
+        Box(Modifier.align(Alignment.TopEnd).offset(x = (100f + counterDrift).dp, y = 250.dp).size(300.dp).background(
             Brush.radialGradient(listOf(Violet.copy(.20f), Color.Transparent)), CircleShape))
-        Box(Modifier.align(Alignment.BottomCenter).offset(y = 110.dp).size(280.dp).background(
+        Box(Modifier.align(Alignment.BottomCenter).offset(x = drift.dp, y = 110.dp).size(280.dp).background(
             Brush.radialGradient(listOf(Aqua.copy(.15f), Color.Transparent)), CircleShape))
     }
 }
@@ -646,36 +942,10 @@ private fun AmbientBackdrop() {
 @Composable
 private fun GlassPanel(
     modifier: Modifier = Modifier,
+    materialRole: GlassRole = GlassRole.Pill,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    // A slow moving specular highlight gives the glass surface a subtle,
-    // living reflection without distracting from the study content.
-    val reflection = rememberInfiniteTransition(label = "glass-reflection")
-    val phase by reflection.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "reflection-phase"
-    )
-    val rimAlpha = .30f + (.22f * phase)
-    Column(
-        modifier.shadow(24.dp, RoundedCornerShape(28.dp))
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(
-                Color(0xFF789BC5).copy(.18f + .08f * phase),
-                Color(0xFF263D5C).copy(.72f),
-                Color(0xFF111A2C).copy(.91f)
-            )))
-            .border(1.dp, Brush.linearGradient(listOf(
-                Color.White.copy(.48f), Ice.copy(rimAlpha),
-                Color.White.copy(.08f), Aqua.copy(.12f + .12f * (1f - phase))
-            )), RoundedCornerShape(28.dp))
-            .padding(18.dp),
-        content = content
-    )
+    LiquidGlassSurface(modifier = modifier, materialRole = materialRole, content = content)
 }
 
 @Composable
@@ -690,31 +960,51 @@ private fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable Col
 
 @Composable
 private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (String) -> Unit) {
-    NavigationBar(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(25.dp))
-            .border(1.dp, Color.White.copy(.17f), RoundedCornerShape(25.dp)),
-        containerColor = Color(0xE817263B),
-        tonalElevation = 0.dp
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(25.dp),
+        contentPadding = 0.dp,
+        dockMaterial = true
     ) {
-        val entries = listOf(
-            Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
-            Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
-            Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
-            Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
-        )
-        entries.forEach { (key, icon, title) ->
-            NavigationBarItem(
-                selected = route == key,
-                onClick = { onNavigate(key) },
-                icon = { Icon(icon, contentDescription = title) },
-                label = { Text(title, fontSize = 10.sp) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Ice, selectedTextColor = Ice,
-                    indicatorColor = Ice.copy(.13f),
-                    unselectedIconColor = Muted, unselectedTextColor = Muted
-                )
+        NavigationBar(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp
+        ) {
+            val entries = listOf(
+                Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
+                Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
+                Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
+                Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
             )
+            entries.forEach { (key, icon, title) ->
+                val selected = route == key
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.12f else 1f,
+                    animationSpec = MotionTokens.tabPuck(),
+                    label = "exhale-tab-puck"
+                )
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onNavigate(key) },
+                    icon = {
+                        Icon(
+                            icon,
+                            contentDescription = title,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                        )
+                    },
+                    label = { Text(title, fontSize = 10.sp) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Ice, selectedTextColor = Ice,
+                        indicatorColor = Ice.copy(.13f),
+                        unselectedIconColor = Muted, unselectedTextColor = Muted
+                    )
+                )
+            }
         }
     }
 }
@@ -839,61 +1129,114 @@ private fun ToolTile(title: String, icon: androidx.compose.ui.graphics.vector.Im
 }
 
 @Composable
-private fun LibraryScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (String) -> Unit) {
+private fun LibraryScreen(
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+    openRoute: (String) -> Unit,
+    onOpenLecture: (SavedLecture) -> Unit
+) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
-    val subjects = listOf(
-        Triple("Anatomy", "التشريح", "12 lectures · 4 reviewed"),
-        Triple("Physiology", "الفسيولوجي", "9 lectures · 3 reviewed"),
-        Triple("Biochemistry", "الكيمياء الحيوية", "15 lectures · 6 reviewed"),
-        Triple("Histology", "الأنسجة", "8 lectures · 2 reviewed"),
-        Triple("Embryology", "الأجنة", "7 lectures · 1 reviewed")
-    )
+    val lectures = remember {
+        mutableStateListOf<SavedLecture>().apply {
+            addAll(LocalLectureLibrary.list(context))
+        }
+    }
     ScreenColumn(modifier) {
         Text(label("مكتبتك الدراسية", "Your study library", arabic),
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text(label("موادك ومحاضراتك في مكان واحد", "Your subjects and lectures in one place", arabic),
+        Text(label("محاضراتك المستوردة محفوظة محليًا ويمكنك فتحها مرة أخرى.", "Imported lectures are saved locally and can be reopened anytime.", arabic),
             color = Muted, fontSize = 13.sp)
-        OutlinedTextField(value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text(label("ابحث عن مادة...", "Search subjects...", arabic), color = Muted) },
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text(label("ابحث عن محاضرة...", "Search saved lectures...", arabic), color = Muted) },
             leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Muted) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = White, unfocusedTextColor = White,
                 focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
                 cursorColor = Ice
-            ), shape = RoundedCornerShape(18.dp))
-        GlassPanel(Modifier.fillMaxWidth().clickable { open("pdf") }) {
+            ),
+            shape = RoundedCornerShape(18.dp)
+        )
+        GlassPanel(Modifier.fillMaxWidth().clickable { openRoute("pdf") }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.CloudUpload, null, tint = Aqua, modifier = Modifier.size(30.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(label("أضف محاضرة أو ملف", "Add a lecture or file", arabic),
                         color = White, fontWeight = FontWeight.Bold)
-                    Text(label("PDF · صور · ملاحظات", "PDF · Images · Notes", arabic),
+                    Text(label("PDF أو ملف نصي — يتم حفظ النص المستخرج داخل التطبيق", "PDF or text file — extracted text is saved inside the app", arabic),
                         color = Muted, fontSize = 12.sp)
                 }
                 Icon(Icons.Rounded.Add, null, tint = Ice)
             }
         }
-        subjects.filter { (if (arabic) it.second else it.first).contains(query, true) ||
-            it.first.contains(query, true) }.forEachIndexed { index, subject ->
-            GlassPanel(Modifier.fillMaxWidth().clickable { open("pdf") }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
-                        .background(listOf(Ice, Aqua, Violet, Mint, Ice)[index % 5].copy(.17f)),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MenuBook, null, tint = listOf(Ice, Aqua, Violet, Mint, Ice)[index % 5])
+        val filtered = lectures.filter { it.title.contains(query.trim(), ignoreCase = true) }
+        Text(label("المحاضرات المحفوظة (${lectures.size})", "Saved lectures (${lectures.size})", arabic),
+            color = White, fontWeight = FontWeight.Bold)
+        if (filtered.isEmpty()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.MenuBook, null, tint = Muted, modifier = Modifier.size(28.dp))
+                Text(
+                    if (lectures.isEmpty()) label(
+                        "لسه مفيش محاضرات محفوظة. أضف PDF أو ملفًا نصيًا عشان يظهر هنا.",
+                        "No saved lectures yet. Add a PDF or text file to see it here.",
+                        arabic
+                    ) else label("لا توجد محاضرات تطابق البحث.", "No lectures match your search.", arabic),
+                    color = Muted, fontSize = 13.sp
+                )
+            }
+        } else {
+            filtered.forEach { lecture ->
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                                .background(Aqua.copy(.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.MenuBook, null, tint = Aqua)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            Modifier.weight(1f).clickable { onOpenLecture(lecture) },
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(lecture.title, color = White, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${lecture.wordCount} " + label("كلمة", "words", arabic) +
+                                    " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(lecture.createdAtMillis)),
+                                color = Muted, fontSize = 11.sp
+                            )
+                            Text(label("اضغط لفتح المحاضرة", "Tap to open lecture", arabic),
+                                color = Ice, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = {
+                            if (LocalLectureLibrary.delete(context, lecture.id)) {
+                                lectures.remove(lecture)
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    label("تعذر حذف المحاضرة", "Could not delete lecture", arabic),
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }) {
+                            Icon(Icons.Rounded.DeleteOutline,
+                                contentDescription = label("حذف", "Delete", arabic), tint = Muted)
+                        }
                     }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (arabic) subject.second else subject.first,
-                            color = White, fontWeight = FontWeight.SemiBold)
-                        Text(subject.third, color = Muted, fontSize = 11.sp)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
                 }
             }
         }
+        Text(label(
+            "المحتوى المحفوظ نص مستخرج من الملف؛ احتفظ بنسختك الأصلية من PDF أو الصور.",
+            "Saved content is extracted text; keep your original PDF or image files.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -905,7 +1248,8 @@ private fun ProgressScreen(
     taskTotal: Int,
     reviewedCards: Int,
     quizAttempts: Int,
-    quizCorrect: Int
+    quizCorrect: Int,
+    topicPerformance: Map<String, TopicPerformance>
 ) {
     val context = LocalContext.current
     val focusPrefs = remember { context.getSharedPreferences("focus_timer", Context.MODE_PRIVATE) }
@@ -949,6 +1293,28 @@ private fun ProgressScreen(
             LinearProgressIndicator(progress = { reviewedCards / flashQuestions.size.toFloat() },
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Violet, trackColor = Color.White.copy(.1f))
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("الأداء حسب المادة", "Performance by topic", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            val weakest = StudyAnalytics.weakestTopics(topicPerformance, 5)
+            if (weakest.isEmpty()) {
+                Text(label("ابدأ حل الاختبارات لتجميع بيانات كل مادة.", "Complete quizzes to build topic-level performance data.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            } else {
+                weakest.forEach { (topic, performance) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(topic, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("${performance.correct} / ${performance.attempts} correct",
+                                color = Muted, fontSize = 11.sp)
+                        }
+                        Text("${performance.accuracyPercent}%",
+                            color = if (performance.accuracyPercent < 60) Violet else Aqua,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet)
@@ -1058,7 +1424,9 @@ private data class QuizQuestion(
     val optionsEnglish: List<String>,
     val correctIndex: Int,
     val explanationArabic: String,
-    val explanationEnglish: String
+    val explanationEnglish: String,
+    val sourcePage: String? = null,
+    val topic: String = "General"
 )
 
 private val quizQuestions = listOf(
@@ -1067,70 +1435,80 @@ private val quizQuestions = listOf(
         listOf("إنتاج الطاقة ATP", "تخزين المعلومات الوراثية", "تصنيع البروتين", "تكوين الغشاء الخلوي"),
         listOf("ATP production", "Genetic information storage", "Protein synthesis", "Cell membrane formation"),
         0, "الميتوكوندريا موقع رئيسي لإنتاج ATP عبر التنفس الخلوي.",
-        "Mitochondria are a major site of ATP production through cellular respiration."
+        "Mitochondria are a major site of ATP production through cellular respiration.",
+        topic = "Cell Biology"
     ),
     QuizQuestion(
         "أي عضية مسؤولة عن تصنيع البروتين؟", "Which organelle is responsible for protein synthesis?",
         listOf("جهاز جولجي", "الريبوسومات", "الليسوسومات", "الميتوكوندريا"),
         listOf("Golgi apparatus", "Ribosomes", "Lysosomes", "Mitochondria"),
         1, "الريبوسومات تترجم mRNA لتكوين سلاسل عديد الببتيد.",
-        "Ribosomes translate mRNA to build polypeptide chains."
+        "Ribosomes translate mRNA to build polypeptide chains.",
+        topic = "Cell Biology"
     ),
     QuizQuestion(
         "ما الوحدة الوظيفية الأساسية للكلية؟", "What is the functional unit of the kidney?",
         listOf("الحويصلة الهوائية", "العصبون", "النفرون", "الفصيص الكبدي"),
         listOf("Alveolus", "Neuron", "Nephron", "Hepatic lobule"),
         2, "النفرون هو الوحدة التي ترشح الدم وتساهم في تكوين البول.",
-        "The nephron is the functional unit that filters blood and forms urine."
+        "The nephron is the functional unit that filters blood and forms urine.",
+        topic = "Physiology"
     ),
     QuizQuestion(
         "أي نوع من الروابط يصل الأحماض الأمينية؟", "Which bond links amino acids?",
         listOf("رابطة هيدروجينية", "رابطة أيونية", "رابطة جليكوسيدية", "رابطة ببتيدية"),
         listOf("Hydrogen bond", "Ionic bond", "Glycosidic bond", "Peptide bond"),
         3, "الرابطة الببتيدية تتكون بين مجموعة الكربوكسيل ومجموعة الأمين.",
-        "A peptide bond forms between the carboxyl and amino groups."
+        "A peptide bond forms between the carboxyl and amino groups.",
+        topic = "Biochemistry"
     ),
     QuizQuestion(
         "أي خلايا تكوّن الميالين في الجهاز العصبي المركزي؟", "Which cells form myelin in the CNS?",
         listOf("خلايا شوان", "الخلايا قليلة التغصن", "الخلايا النجمية", "الخلايا الدبقية الصغيرة"),
         listOf("Schwann cells", "Oligodendrocytes", "Astrocytes", "Microglia"),
         1, "الخلايا قليلة التغصن تكوّن الميالين في المركزي، وخلايا شوان في الطرفي.",
-        "Oligodendrocytes form myelin in the CNS; Schwann cells do so in the PNS."
+        "Oligodendrocytes form myelin in the CNS; Schwann cells do so in the PNS.",
+        topic = "Neurohistology"
     ),
     QuizQuestion(
         "ما الشكل المميز لكرات الدم الحمراء الطبيعية؟", "What is the typical shape of a normal red blood cell?",
         listOf("كروية بالكامل", "مكعبة", "قرص ثنائي التقعر", "مغزلية"),
         listOf("Perfectly spherical", "Cuboidal", "Biconcave disc", "Spindle-shaped"),
         2, "الشكل ثنائي التقعر يزيد مساحة السطح ويساعد على مرونة الخلية.",
-        "The biconcave shape increases surface area and helps cell flexibility."
+        "The biconcave shape increases surface area and helps cell flexibility.",
+        topic = "Histology"
     ),
     QuizQuestion(
         "ما التركيب الذي يربط خلايا عضلة القلب ميكانيكيًا وكهربائيًا؟", "What structure connects cardiac muscle cells mechanically and electrically?",
         listOf("الأقراص المقحمة", "الزغيبات الدقيقة", "الأهداب", "الغشاء القاعدي"),
         listOf("Intercalated discs", "Microvilli", "Cilia", "Basement membrane"),
         0, "الأقراص المقحمة تحتوي وصلات تساعد على تماسك الخلايا وانتقال الإشارات.",
-        "Intercalated discs contain junctions that support adhesion and electrical coupling."
+        "Intercalated discs contain junctions that support adhesion and electrical coupling.",
+        topic = "Histology"
     ),
     QuizQuestion(
         "ما المرحلة الجنينية التي تسبق الانغراس عادةً؟", "Which embryonic stage normally precedes implantation?",
         listOf("اللاقحة فقط", "الجاسترولا", "النيورولا", "الكيسة الأريمية"),
         listOf("Zygote only", "Gastrula", "Neurula", "Blastocyst"),
         3, "تصل الكيسة الأريمية إلى بطانة الرحم وتبدأ عملية الانغراس.",
-        "The blastocyst reaches the uterine lining and begins implantation."
+        "The blastocyst reaches the uterine lining and begins implantation.",
+        topic = "Embryology"
     ),
     QuizQuestion(
         "كيف تعمل الإنزيمات على سرعة التفاعل؟", "How do enzymes increase reaction rates?",
         listOf("ترفع طاقة التنشيط", "تخفض طاقة التنشيط", "تستهلك النواتج", "تغير الاتزان النهائي"),
         listOf("Raise activation energy", "Lower activation energy", "Consume products", "Change the final equilibrium"),
         1, "الإنزيمات تخفض طاقة التنشيط دون أن تُستهلك في التفاعل.",
-        "Enzymes lower activation energy without being consumed by the reaction."
+        "Enzymes lower activation energy without being consumed by the reaction.",
+        topic = "Biochemistry"
     ),
     QuizQuestion(
         "أي عملية تنقل الجزيئات مع تدرج التركيز دون استهلاك ATP مباشرة؟", "Which process moves molecules down a concentration gradient without directly using ATP?",
         listOf("النقل النشط الأولي", "الإخراج الخلوي", "الانتشار البسيط", "مضخة الصوديوم والبوتاسيوم"),
         listOf("Primary active transport", "Exocytosis", "Simple diffusion", "Sodium-potassium pump"),
         2, "الانتشار البسيط نقل سلبي يحدث مع تدرج التركيز.",
-        "Simple diffusion is passive transport down a concentration gradient."
+        "Simple diffusion is passive transport down a concentration gradient.",
+        topic = "Physiology"
     )
 )
 
@@ -1139,22 +1517,40 @@ private fun QuizScreen(
     arabic: Boolean,
     questionIndex: Int,
     questionOrder: List<Int>,
+    questions: List<QuizQuestion>,
+    sourceDocumentText: String,
     answer: Int,
     checked: Boolean,
     missedCount: Int,
     reviewingMissed: Boolean,
+    sourceQuizActive: Boolean,
+    sourceQuizMessage: String?,
+    onGenerateSourceQuiz: () -> Unit,
     select: (Int) -> Unit,
     check: () -> Unit,
     next: () -> Unit,
     retryMissed: () -> Unit,
     restartAll: () -> Unit
 ) {
-    val question = quizQuestions[questionOrder[questionIndex]]
+    if (questions.isEmpty() || questionOrder.isEmpty()) return
+    val question = questions[questionOrder[questionIndex]]
     val options = if (arabic) question.optionsArabic else question.optionsEnglish
     val correct = answer == question.correctIndex
     ScreenColumn {
-        Text(label(if (reviewingMissed) "مراجعة الأسئلة الغلط" else "اختبار سريع · Biology",
-            if (reviewingMissed) "Review missed questions" else "Quick test · Biology", arabic), color = Aqua, fontSize = 13.sp)
+        Text(label(
+            if (reviewingMissed) "مراجعة الأسئلة الغلط" else if (sourceQuizActive) "اختبار من ملفك" else "اختبار سريع · Biology",
+            if (reviewingMissed) "Review missed questions" else if (sourceQuizActive) "Quiz from your document" else "Quick test · Biology",
+            arabic
+        ), color = Aqua, fontSize = 13.sp)
+        if (sourceDocumentText.isNotBlank()) {
+            OutlinedButton(onClick = onGenerateSourceQuiz, modifier = Modifier.fillMaxWidth()) {
+                Text(label("إنشاء اختبار من ملف PDF", "Generate quiz from PDF", arabic), color = White)
+            }
+        }
+        sourceQuizMessage?.let { Text(it, color = Aqua, fontSize = 12.sp) }
+        question.sourcePage?.let {
+            Text(label("مرجع السؤال: صفحة $it", "Question source: page $it", arabic), color = Muted, fontSize = 12.sp)
+        }
         Text(label("السؤال ${questionIndex + 1} من ${questionOrder.size}", "Question ${questionIndex + 1} of ${questionOrder.size}", arabic),
             color = Muted, fontSize = 12.sp)
         if (missedCount > 0 && !reviewingMissed) {
@@ -1223,9 +1619,29 @@ private fun PlannerScreen(
     completed: Set<String>,
     onToggle: (String, Boolean) -> Unit,
     onAdd: (String) -> Unit,
-    onRemove: (String) -> Unit
+    onRemove: (String) -> Unit,
+    onReplaceGeneratedPlan: (List<String>) -> Unit
 ) {
     var newTask by remember { mutableStateOf("") }
+    var planDays by remember { mutableStateOf("7") }
+    var minutesPerDay by remember { mutableStateOf("90") }
+    var minutesPerTopic by remember { mutableStateOf("30") }
+    val plannerPrefs = LocalContext.current.getSharedPreferences("study_planner", Context.MODE_PRIVATE)
+    val taskPriorities = remember {
+        mutableStateMapOf<String, String>().apply {
+            tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }.forEach { task ->
+                put(task, plannerPrefs.getString("priority_$task", "3") ?: "3")
+            }
+        }
+    }
+    val taskWeaknesses = remember {
+        mutableStateMapOf<String, String>().apply {
+            tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }.forEach { task ->
+                put(task, plannerPrefs.getString("weakness_$task", "3") ?: "3")
+            }
+        }
+    }
+    var planError by remember { mutableStateOf<String?>(null) }
     val defaultArabic = mapOf(
         "Review Anatomy lecture" to "مراجعة محاضرة Anatomy",
         "Solve 20 Physiology questions" to "حل 20 سؤال Physiology",
@@ -1245,6 +1661,88 @@ private fun PlannerScreen(
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Aqua, trackColor = Color.White.copy(.1f)
             )
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("إنشاء جدول موزّع تلقائيًا", "Build a balanced study schedule", arabic),
+                color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(label(
+                "سيستخدم مهامك الحالية فقط، ويمكنك تحديد وقت كل مهمة وساعات المذاكرة اليومية. مهامك الأصلية لن تُحذف.",
+                "Uses your existing tasks. Set an estimated duration per task and your daily study budget. Original tasks are preserved.",
+                arabic
+            ), color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = planDays, onValueChange = { planDays = it.filter(Char::isDigit).take(2); planError = null },
+                    modifier = Modifier.weight(1f), singleLine = true,
+                    label = { Text(label("عدد الأيام", "Days", arabic)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                        focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                )
+                OutlinedTextField(
+                    value = minutesPerDay, onValueChange = { minutesPerDay = it.filter(Char::isDigit).take(3); planError = null },
+                    modifier = Modifier.weight(1f), singleLine = true,
+                    label = { Text(label("دقيقة يوميًا", "Minutes/day", arabic)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                        focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                )
+            }
+            OutlinedTextField(
+                value = minutesPerTopic,
+                onValueChange = { minutesPerTopic = it.filter(Char::isDigit).take(3); planError = null },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(label("المدة التقديرية لكل مهمة بالدقائق", "Estimated minutes per task", arabic)) },
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    val sourceTasks = tasks.filterNot { it.startsWith("[AUTO_PLAN] ") }
+                    val days = planDays.toIntOrNull()
+                    val dailyMinutes = minutesPerDay.toIntOrNull()
+                    val topicMinutes = minutesPerTopic.toIntOrNull()
+                    planError = runCatching {
+                        require(sourceTasks.isNotEmpty()) {
+                            if (arabic) "أضف مهامًا أولًا حتى نبني الجدول." else "Add study tasks before building a schedule."
+                        }
+                        require(days != null && dailyMinutes != null && topicMinutes != null) {
+                            if (arabic) "أدخل أرقامًا صحيحة في كل الحقول." else "Enter valid numbers in every field."
+                        }
+                        require(sourceTasks.all { task ->
+                            ((taskPriorities[task] ?: "3").toIntOrNull()?.let { it in 1..5 } == true) &&
+                                ((taskWeaknesses[task] ?: "3").toIntOrNull()?.let { it in 1..5 } == true)
+                        }) {
+                            if (arabic) "الأولوية ومستوى الضعف لكل مهمة يجب أن يكونا من 1 إلى 5." else "Each task's priority and weakness must be from 1 to 5."
+                        }
+                        val plan = StudyPlanEngine.build(
+                            sourceTasks.map { task ->
+                                StudyTopic(
+                                    task, topicMinutes!!,
+                                    priority = (taskPriorities[task] ?: "3").toInt(),
+                                    weakness = (taskWeaknesses[task] ?: "3").toInt()
+                                )
+                            },
+                            days!!, dailyMinutes!!
+                        )
+                        require(plan.isNotEmpty()) {
+                            if (arabic) "لم يتم إنشاء مهام. راجع بيانات الخطة." else "No tasks were generated. Check the plan settings."
+                        }
+                        onReplaceGeneratedPlan(plan.map { item ->
+                            "[AUTO_PLAN] " + if (arabic) {
+                                "اليوم ${item.dayIndex + 1}: ${item.title} — ${item.durationMinutes} دقيقة"
+                            } else {
+                                "Day ${item.dayIndex + 1}: ${item.title} — ${item.durationMinutes} min"
+                            }
+                        })
+                        null
+                    }.exceptionOrNull()?.let { error ->
+                        error.message ?: if (arabic) "تعذر إنشاء الخطة." else "Could not build the schedule."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(label("إنشاء / تحديث الجدول", "Generate / refresh schedule", arabic)) }
+            planError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -1267,21 +1765,52 @@ private fun PlannerScreen(
             ) { Icon(Icons.Rounded.Add, contentDescription = label("إضافة", "Add", arabic)) }
         }
         tasks.forEach { task ->
+            val visibleTask = task.removePrefix("[AUTO_PLAN] ")
             GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = task in completed,
-                        onCheckedChange = { onToggle(task, it) },
-                        colors = CheckboxDefaults.colors(checkedColor = Aqua, uncheckedColor = Muted)
-                    )
-                    Text(
-                        if (arabic) defaultArabic[task] ?: task else task,
-                        color = White,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { onRemove(task) }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = label("حذف المهمة", "Delete task", arabic),
-                            tint = Muted)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = task in completed,
+                            onCheckedChange = { onToggle(task, it) },
+                            colors = CheckboxDefaults.colors(checkedColor = Aqua, uncheckedColor = Muted)
+                        )
+                        Text(
+                            if (arabic) defaultArabic[visibleTask] ?: visibleTask else visibleTask,
+                            color = White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onRemove(task) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = label("حذف المهمة", "Delete task", arabic),
+                                tint = Muted)
+                        }
+                    }
+                    if (!task.startsWith("[AUTO_PLAN] ")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = taskPriorities[task] ?: "3",
+                                onValueChange = {
+                                    val value = it.filter(Char::isDigit).take(1)
+                                    taskPriorities[task] = value
+                                    plannerPrefs.edit().putString("priority_$task", value).apply()
+                                },
+                                modifier = Modifier.weight(1f), singleLine = true,
+                                label = { Text(label("الأولوية 1–5", "Priority 1–5", arabic)) },
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                            )
+                            OutlinedTextField(
+                                value = taskWeaknesses[task] ?: "3",
+                                onValueChange = {
+                                    val value = it.filter(Char::isDigit).take(1)
+                                    taskWeaknesses[task] = value
+                                    plannerPrefs.edit().putString("weakness_$task", value).apply()
+                                },
+                                modifier = Modifier.weight(1f), singleLine = true,
+                                label = { Text(label("الضعف 1–5", "Weakness 1–5", arabic)) },
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
+                                    focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f))
+                            )
+                        }
                     }
                 }
             }
@@ -1296,8 +1825,9 @@ private fun PlannerScreen(
 private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Unit,
                          sent: Boolean, onSend: () -> Unit, selectedPdf: String?,
                          pdfText: String, pdfLoading: Boolean, pdfError: String?, pdfAnswer: String?,
-                         pdfSummary: String, onSummarize: () -> Unit,
-                         onPickImage: () -> Unit, onPickPdf: () -> Unit) {
+                         pdfSummary: String, pdfQuestions: String, pdfExamAnalysis: String, aiBusy: Boolean, aiError: String?,
+                         onSummarize: () -> Unit, onGenerateQuestions: () -> Unit, onAnalyzeExam: () -> Unit,
+                         onPickImage: () -> Unit, onPickText: () -> Unit, onPickPdf: () -> Unit) {
     val context = LocalContext.current
     var ttsReady by remember { mutableStateOf(false) }
     val textToSpeech = remember(context) {
@@ -1314,7 +1844,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             Icon(Icons.Rounded.PictureAsPdf, null, tint = Aqua, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text(label("اسأل محاضرتك", "Ask your lecture", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("ارفع ملف PDF أو صورة من ملاحظاتك. استخراج النص يدعم OCR عربي وإنجليزي؛ تنزيل نموذج العربية يحتاج اتصالًا بالإنترنت أول مرة. إجابات الذكاء الاصطناعي ما زالت ضمن التطوير.", "Upload a PDF or an image of your notes. Text extraction supports Arabic and English OCR; the Arabic model needs internet access for its first download. AI answers are still under development.", arabic),
+            Text(label("ارفع محاضرتك أو امتحانًا سابقًا، واسأل عنه، أو أنشئ ملخصًا وأسئلة وحلل نمط الامتحان والصعوبة مع أرقام الصفحات.", "Upload a lecture or past exam to ask questions, create a structured summary, generate MCQs, and analyze exam style and difficulty with page references.", arabic),
                 color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = onPickPdf, modifier = Modifier.fillMaxWidth()) {
@@ -1326,6 +1856,11 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                 Icon(Icons.Rounded.Image, null)
                 Spacer(Modifier.width(8.dp))
                 Text(label("استخراج النص من صورة", "Extract text from image", arabic))
+            }
+            OutlinedButton(onClick = onPickText, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Description, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار ملف دراسة", "Choose TXT, DOCX, PPTX, HTML, RTF, or CSV", arabic))
             }
             if (selectedPdf != null) {
                 Spacer(Modifier.height(8.dp))
@@ -1346,6 +1881,38 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                     color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(label("معاينة من بداية الملف:", "Preview from the beginning:", arabic), color = Ice, fontSize = 11.sp)
                 Text(pdfText.take(1800), color = Muted, fontSize = 12.sp, maxLines = 9, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                OutlinedButton(
+                    onClick = {
+                        val languageResult = textToSpeech.setLanguage(if (arabic) Locale("ar") else Locale.US)
+                        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            textToSpeech.language = Locale.getDefault()
+                        }
+                        splitTextForSpeech(pdfText.replace(Regex("\\[صفحة \\d+\\]"), "").replace("[OCR]", "")).forEachIndexed { index, chunk ->
+                            textToSpeech.speak(
+                                chunk,
+                                if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                                null,
+                                "mozakra-lecture-$index"
+                            )
+                        }
+                    },
+                    enabled = ttsReady && pdfText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Headphones, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("استمع للمحاضرة كاملة", "Listen to full lecture", arabic))
+                }
+                OutlinedButton(
+                    onClick = { textToSpeech.stop() },
+                    enabled = ttsReady && pdfText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.StopCircle, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("إيقاف الصوت", "Stop audio", arabic))
+                }
             }
             if (pdfError != null) {
                 Spacer(Modifier.height(8.dp))
@@ -1353,17 +1920,55 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             }
             OutlinedButton(
                 onClick = onSummarize,
-                enabled = pdfText.isNotBlank() && !pdfLoading,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Rounded.AutoAwesome, null)
                 Spacer(Modifier.width(8.dp))
-                Text(label("إنشاء ملخص أولي من الملف", "Create a quick local summary", arabic))
+                Text(label("إنشاء ملخص ذكي من المحاضرة", "Generate AI study summary", arabic))
+            }
+            OutlinedButton(
+                onClick = onGenerateQuestions,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Quiz, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إنشاء 5 أسئلة امتحان من المحاضرة", "Generate 5 exam questions", arabic))
+            }
+            OutlinedButton(
+                onClick = onAnalyzeExam,
+                enabled = pdfText.length >= 40 && !pdfLoading && !aiBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Analytics, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("حلل نمط الامتحان ومستوى الصعوبة", "Analyze past-exam style and difficulty", arabic))
+            }
+            if (aiBusy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+                Text(label("الذكاء الاصطناعي بيجهز النتيجة...", "AI is preparing your result...", arabic), color = Muted, fontSize = 12.sp)
+            }
+            if (aiError != null) {
+                Text(aiError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            }
+            if (pdfExamAnalysis.isNotBlank()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("تحليل نمط الامتحان والصعوبة", "Exam style and difficulty analysis", arabic),
+                        color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfExamAnalysis, color = White, fontSize = 13.sp)
+                }
+            }
+            if (pdfQuestions.isNotBlank()) {
+                GlassPanel(Modifier.fillMaxWidth()) {
+                    Text(label("أسئلة امتحان من مصدرك", "Source-grounded exam questions", arabic), color = Aqua, fontWeight = FontWeight.Bold)
+                    Text(pdfQuestions, color = White, fontSize = 13.sp)
+                }
             }
             if (pdfSummary.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 GlassPanel(Modifier.fillMaxWidth()) {
-                    Text(label("ملخص أولي من محتوى الملف", "Quick summary from document text", arabic),
+                    Text(label("ملخص ذكي من المحاضرة", "AI study summary", arabic),
                         color = Aqua, fontWeight = FontWeight.Bold)
                     Text(pdfSummary, color = White, fontSize = 13.sp)
                     Button(
@@ -1382,9 +1987,7 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
                         Spacer(Modifier.width(8.dp))
                         Text(label("استمع للملخص", "Listen to summary", arabic))
                     }
-                    Text(label("الصوت يستخدم محرك تحويل النص إلى كلام الموجود على جهازك.", "Audio uses the text-to-speech engine available on your device.", arabic),
-                        color = Muted, fontSize = 11.sp)
-                    Text(label("ملخص آلي محلي يعتمد على تكرار الكلمات والجمل، وليس تلخيصًا بالذكاء الاصطناعي.", "A local extractive summary based on sentence and term frequency, not an AI-generated summary.", arabic),
+                    Text(label("يمكنك الاستماع إلى الملخص باستخدام محرك تحويل النص إلى كلام الموجود على جهازك.", "Listen using your device text-to-speech engine.", arabic),
                         color = Muted, fontSize = 11.sp)
                 }
             }
@@ -1393,17 +1996,190 @@ private fun AskPdfScreen(arabic: Boolean, value: String, onValue: (String) -> Un
             placeholder = { Text(label("اكتب سؤالك هنا...", "Type your question...", arabic), color = Muted) },
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White,
                 focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f)))
-        Button(onClick = onSend, enabled = value.isNotBlank() && pdfText.isNotBlank() && !pdfLoading, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onSend, enabled = value.isNotBlank() && pdfText.length >= 40 && !pdfLoading && !aiBusy, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Send, null)
             Spacer(Modifier.width(8.dp))
             Text(label("إرسال السؤال", "Send question", arabic))
         }
         if (sent) GlassPanel(Modifier.fillMaxWidth()) {
-            Text(label("مقاطع مرتبطة بسؤالك من الملف", "Relevant passages from your PDF", arabic),
+            Text(label("إجابة الذكاء الاصطناعي من المحاضرة", "AI answer grounded in your lecture", arabic),
                 color = Aqua, fontWeight = FontWeight.Bold)
             Text(pdfAnswer.orEmpty(), color = White, fontSize = 13.sp)
-            Text(label("دي نتائج بحث محلي بالكلمات المفتاحية، وليست إجابة من نموذج ذكاء اصطناعي.", "These are local keyword matches, not an AI-generated answer.", arabic),
+            Text(label("الإجابة مبنية على النص المرفوع، مع الإشارة إلى أرقام الصفحات المتاحة في المصدر.", "This answer is grounded in the uploaded source and uses available page markers.", arabic),
                 color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun CompareLecturesScreen(arabic: Boolean) {
+    val context = LocalContext.current
+    var firstName by remember { mutableStateOf<String?>(null) }
+    var secondName by remember { mutableStateOf<String?>(null) }
+    var firstText by remember { mutableStateOf("") }
+    var secondText by remember { mutableStateOf("") }
+    var firstLoading by remember { mutableStateOf(false) }
+    var secondLoading by remember { mutableStateOf(false) }
+    var firstError by remember { mutableStateOf<String?>(null) }
+    var secondError by remember { mutableStateOf<String?>(null) }
+    var comparison by remember { mutableStateOf<LectureComparison?>(null) }
+
+    fun loadDocument(uri: Uri, first: Boolean) {
+        if (first) {
+            firstLoading = true
+            firstError = null
+            firstText = ""
+            firstName = null
+        } else {
+            secondLoading = true
+            secondError = null
+            secondText = ""
+            secondName = null
+        }
+        comparison = null
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) cursor.getString(index) else null
+                    } else null
+                }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: label("ملف دراسي", "Study document", arabic)
+
+        Thread {
+            val result = runCatching {
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                if (mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)) {
+                    extractPdfText(context.applicationContext, uri)
+                } else {
+                    extractPlainText(context.applicationContext, uri)
+                }
+            }
+            Handler(Looper.getMainLooper()).post {
+                if (first) {
+                    firstLoading = false
+                    result.onSuccess {
+                        firstName = name
+                        firstText = it.text
+                        if (it.text.isBlank()) firstError = label("لم يتم العثور على نص قابل للمقارنة.", "No readable text was found.", arabic)
+                        else if (it.ocrUnavailable) firstError = label("بعض الصفحات المصورة لم تُقرأ. راجع الملف قبل الاعتماد على المقارنة.", "Some scanned pages could not be read. Check the source before relying on the comparison.", arabic)
+                    }.onFailure { firstError = it.localizedMessage ?: label("تعذر قراءة الملف.", "Could not read the file.", arabic) }
+                } else {
+                    secondLoading = false
+                    result.onSuccess {
+                        secondName = name
+                        secondText = it.text
+                        if (it.text.isBlank()) secondError = label("لم يتم العثور على نص قابل للمقارنة.", "No readable text was found.", arabic)
+                        else if (it.ocrUnavailable) secondError = label("بعض الصفحات المصورة لم تُقرأ. راجع الملف قبل الاعتماد على المقارنة.", "Some scanned pages could not be read. Check the source before relying on the comparison.", arabic)
+                    }.onFailure { secondError = it.localizedMessage ?: label("تعذر قراءة الملف.", "Could not read the file.", arabic) }
+                }
+            }
+        }.start()
+    }
+
+    val firstPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadDocument(uri, true)
+    }
+    val secondPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadDocument(uri, false)
+    }
+
+    ScreenColumn {
+        Text(label("قارن محاضرتين", "Compare two lectures", arabic),
+            color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(label(
+            "ارفع ملفين PDF أو TXT لاكتشاف الموضوعات المشتركة والنقاط الموجودة في كل محاضرة، مع الاحتفاظ بأرقام الصفحات.",
+            "Choose two PDF or TXT files to find shared topics and document-specific terms, with page references.",
+            arabic
+        ), color = Muted, fontSize = 13.sp)
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("المحاضرة الأولى", "First lecture", arabic), color = White, fontWeight = FontWeight.Bold)
+            Text(firstName ?: label("لم يتم اختيار ملف", "No file selected", arabic), color = if (firstName == null) Muted else Aqua, fontSize = 13.sp)
+            if (firstLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            firstError?.let { Text(it, color = Violet, fontSize = 12.sp) }
+            OutlinedButton(onClick = { firstPicker.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) },
+                modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار الملف الأول", "Choose first file", arabic))
+            }
+        }
+
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("المحاضرة الثانية", "Second lecture", arabic), color = White, fontWeight = FontWeight.Bold)
+            Text(secondName ?: label("لم يتم اختيار ملف", "No file selected", arabic), color = if (secondName == null) Muted else Aqua, fontSize = 13.sp)
+            if (secondLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            secondError?.let { Text(it, color = Violet, fontSize = 12.sp) }
+            OutlinedButton(onClick = { secondPicker.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) },
+                modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("اختيار الملف الثاني", "Choose second file", arabic))
+            }
+        }
+
+        Button(
+            onClick = { comparison = LectureComparisonEngine.compare(firstText, secondText) },
+            enabled = firstText.isNotBlank() && secondText.isNotBlank() && !firstLoading && !secondLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.CompareArrows, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("ابدأ المقارنة", "Compare lectures", arabic))
+        }
+
+        comparison?.let { result ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("نسبة تشابه المصطلحات", "Term overlap", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text("${result.overlapPercent}%", color = Aqua, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(
+                    progress = { result.overlapPercent / 100f },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = Mint, trackColor = Color.White.copy(.12f)
+                )
+                ComparisonTermSection(label("موضوعات مشتركة", "Shared topics", arabic), result.sharedTopics)
+                ComparisonTermSection(label("موجودة في المحاضرة الأولى فقط", "Only in lecture one", arabic), result.firstOnlyTopics)
+                ComparisonTermSection(label("موجودة في المحاضرة الثانية فقط", "Only in lecture two", arabic), result.secondOnlyTopics)
+            }
+            if (result.firstEvidence.isNotEmpty()) ComparisonEvidenceCard(
+                label("شواهد من المحاضرة الأولى", "Evidence from lecture one", arabic), result.firstEvidence, arabic
+            )
+            if (result.secondEvidence.isNotEmpty()) ComparisonEvidenceCard(
+                label("شواهد من المحاضرة الثانية", "Evidence from lecture two", arabic), result.secondEvidence, arabic
+            )
+            Text(label(
+                "المقارنة محلية وتعتمد على تداخل المصطلحات والجمل المستخرجة، وليست حكمًا على تطابق المعنى العلمي. راجع النص الأصلي، خصوصًا الصفحات التي تعتمد على OCR.",
+                "This is an offline lexical comparison of extracted terms and sentences, not a semantic assessment. Verify the original documents, especially OCR pages.",
+                arabic
+            ), color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ComparisonTermSection(title: String, terms: List<String>) {
+    Text(title, color = White, fontWeight = FontWeight.SemiBold)
+    Text(
+        terms.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "—",
+        color = Aqua, fontSize = 13.sp
+    )
+}
+
+@Composable
+private fun ComparisonEvidenceCard(title: String, evidence: List<ComparisonEvidence>, arabic: Boolean) {
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Text(title, color = White, fontWeight = FontWeight.Bold)
+        evidence.forEach { item ->
+            Text(label("صفحة ${item.page}", "Page ${item.page}", arabic), color = Aqua, fontSize = 11.sp)
+            Text(item.text, color = White, fontSize = 13.sp)
         }
     }
 }
@@ -1415,8 +2191,16 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
             Text("Mozakra Intelligence", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label("مركز مساعدك الدراسي: اختار المهمة المناسبة، وهيفتح لك الأداة المتاحة حاليًا.", "Your study hub: choose a task to open the available study tool.", arabic),
+            Text(label("المعلم الذكي يشرح محاضرتك ويجيب عن أسئلتك اعتمادًا على المصدر، ويجهز ملخصًا وأسئلة امتحان مع أرقام الصفحات.", "Ask the AI tutor about an imported lecture, generate a source-grounded summary, or create exam questions with page references.", arabic),
                 color = Muted, fontSize = 13.sp)
+        }
+        Button(
+            onClick = { onNavigate("pdf") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("ابدأ المعلم الذكي", "Open AI tutor", arabic))
         }
         val tools = listOf(
             Triple(label("اسأل عن محاضرتك", "Ask your lecture", arabic), Icons.Rounded.Psychology, "pdf"),
@@ -1425,7 +2209,8 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
             Triple(label("نظّم خطة مذاكرتك", "Plan your study", arabic), Icons.Rounded.CalendarMonth, "planner"),
             Triple(label("اكتب ملاحظاتك", "Write study notes", arabic), Icons.Rounded.Edit, "notes"),
             Triple(label("مؤقت التركيز", "Focus timer", arabic), Icons.Rounded.Timer, "focus"),
-            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards")
+            Triple(label("أنشئ بطاقاتك بنفسك", "Create your own flashcards", arabic), Icons.Rounded.Style, "mycards"),
+            Triple(label("قارن محاضرتين", "Compare two lectures", arabic), Icons.Rounded.CompareArrows, "compare")
         )
         tools.forEach { (title, icon, destination) ->
             GlassPanel(Modifier.fillMaxWidth().clickable { onNavigate(destination) }) {
@@ -1437,7 +2222,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
                 }
             }
         }
-        Text(label("تنبيه: الأدوات تفتح وظائف التطبيق الحالية. توليد الشرح والملخصات بالذكاء الاصطناعي ومزامنة الحساب لم يتم توصيلهما بعد.", "These shortcuts open existing app tools. AI-generated explanations, summaries and account sync are not connected yet.", arabic),
+        Text(label("ملاحظة: ارفع المحاضرة أولًا لاستخدام إجابات المعلم الذكي والملخص والأسئلة. الخدمات السحابية تحتاج إعداد Firebase؛ وتظل أدوات المذاكرة المحلية متاحة.", "Import a lecture first to use AI answers, summaries and exam questions. Cloud services require Firebase setup; offline study tools remain available.", arabic),
             color = Muted, fontSize = 12.sp)
     }
 }
@@ -1445,7 +2230,7 @@ private fun TutorScreen(arabic: Boolean, onNavigate: (String) -> Unit) {
 
 
 @Composable
-private fun MyFlashcardsScreen(arabic: Boolean) {
+private fun MyFlashcardsScreen(arabic: Boolean, sourceText: String) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("my_flashcards", Context.MODE_PRIVATE) }
     var cards by remember {
@@ -1456,7 +2241,8 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                 val front = item.optString("front").trim()
                 val back = item.optString("back").trim()
                 if (front.isBlank() || back.isBlank()) null else UserFlashcard(
-                    front, back, item.optLong("dueAt", 0L), item.optInt("intervalDays", 0)
+                    front, back, item.optLong("dueAt", 0L), item.optInt("intervalDays", 0),
+                    item.optInt("repetitions", 0), item.optDouble("easeFactor", 2.5)
                 )
             }
         }.getOrDefault(emptyList()))
@@ -1468,12 +2254,14 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
     var reviewIndex by remember { mutableIntStateOf(0) }
     var revealed by remember { mutableStateOf(false) }
     var reviewedCount by remember { mutableIntStateOf(prefs.getInt("reviewed_count", 0)) }
+    var sourceGenerationMessage by remember { mutableStateOf<String?>(null) }
 
     fun persist(updated: List<UserFlashcard>) {
         val array = JSONArray()
         updated.forEach { card ->
             array.put(JSONObject().put("front", card.front).put("back", card.back)
-                .put("dueAt", card.dueAt).put("intervalDays", card.intervalDays))
+                .put("dueAt", card.dueAt).put("intervalDays", card.intervalDays)
+                .put("repetitions", card.repetitions).put("easeFactor", card.easeFactor))
         }
         prefs.edit().putString("cards", array.toString()).apply()
         cards = updated
@@ -1492,12 +2280,137 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
         editingIndex = -1
     }
 
+    val exportFlashcardsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val backup = JSONObject().put("formatVersion", 1).put("cards", JSONArray().apply {
+                cards.forEach { card ->
+                    put(JSONObject()
+                        .put("front", card.front)
+                        .put("back", card.back)
+                        .put("dueAt", card.dueAt)
+                        .put("intervalDays", card.intervalDays)
+                        .put("repetitions", card.repetitions)
+                        .put("easeFactor", card.easeFactor))
+                }
+            })
+            val result = runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    it.write(backup.toString(2))
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (result.isSuccess) label("تم تصدير البطاقات", "Flashcards exported", arabic)
+                else label("تعذر تصدير البطاقات", "Could not export flashcards", arabic),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val importFlashcardsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Could not read the selected file.")
+                val root = JSONObject(raw)
+                require(root.optInt("formatVersion", -1) == 1) { "Unsupported flashcard backup version." }
+                val array = root.optJSONArray("cards") ?: throw IllegalArgumentException("No cards found in backup.")
+                val imported = (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val itemFront = item.optString("front").trim()
+                    val itemBack = item.optString("back").trim()
+                    if (itemFront.isBlank() || itemBack.isBlank()) null else UserFlashcard(
+                        itemFront, itemBack, item.optLong("dueAt", 0L),
+                        item.optInt("intervalDays", 0).coerceAtLeast(0),
+                        item.optInt("repetitions", 0).coerceAtLeast(0),
+                        item.optDouble("easeFactor", 2.5).coerceIn(1.3, 2.8)
+                    )
+                }
+                require(imported.isNotEmpty()) { "The backup contains no valid flashcards." }
+                imported
+            }
+            result.onSuccess { imported ->
+                val existing = cards.map { normalizeStudyText(it.front) }.toSet()
+                val additions = imported.filter { normalizeStudyText(it.front) !in existing }
+                if (additions.isNotEmpty()) persist(additions + cards)
+                android.widget.Toast.makeText(
+                    context,
+                    label("تم استيراد ${additions.size} بطاقة جديدة", "Imported ${additions.size} new cards", arabic),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                android.widget.Toast.makeText(
+                    context,
+                    label("ملف النسخة الاحتياطية غير صالح", "Invalid flashcard backup", arabic),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     ScreenColumn {
         Text(label("بطاقاتي التعليمية", "My flashcards", arabic),
             color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(label("اكتب السؤال في الأمام والإجابة في الخلف، وراجعهم وقت ما تحب.",
             "Write a question on the front and its answer on the back, then review whenever you want.", arabic),
             color = Muted, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { exportFlashcardsLauncher.launch("Mozakra-flashcards.json") },
+                enabled = cards.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(6.dp))
+                Text(label("تصدير", "Export", arabic))
+            }
+            OutlinedButton(
+                onClick = { importFlashcardsLauncher.launch(arrayOf("application/json", "text/*")) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileUpload, null)
+                Spacer(Modifier.width(6.dp))
+                Text(label("استيراد", "Import", arabic))
+            }
+        }
+        if (sourceText.isNotBlank()) {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(label("إنشاء بطاقات من المحاضرة الحالية", "Generate cards from the current lecture", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("بطاقات إكمال جملة من النص المستخرج، مع رقم الصفحة في الإجابة.", "Cloze cards generated from extracted text, with the source page in each answer.", arabic),
+                    color = Muted, fontSize = 12.sp)
+                Button(onClick = {
+                    val generated = SourceFlashcardEngine.generate(sourceText, arabic = arabic)
+                    val existing = cards.map { normalizeStudyText(it.front) }.toSet()
+                    val additions = generated.filter { normalizeStudyText(it.front) !in existing }
+                        .map { UserFlashcard(it.front, it.back) }
+                    if (additions.isNotEmpty()) {
+                        persist(additions + cards)
+                        sourceGenerationMessage = label(
+                            "تمت إضافة ${additions.size} بطاقة من المحاضرة.",
+                            "Added ${additions.size} cards from the lecture.", arabic
+                        )
+                    } else {
+                        sourceGenerationMessage = label(
+                            "لم نعثر على بطاقات جديدة مناسبة، أو أن البطاقات موجودة بالفعل.",
+                            "No new suitable cards were found, or these cards already exist.", arabic
+                        )
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.AutoAwesome, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("ولّد بطاقات من الملف", "Generate from document", arabic))
+                }
+                sourceGenerationMessage?.let { Text(it, color = Aqua, fontSize = 12.sp) }
+            }
+        } else {
+            Text(label("افتح محاضرة من شاشة «اسأل ملفك» أولًا لتوليد بطاقات من مصدرها.",
+                "Open a lecture in Ask your PDF first to generate source-based cards.", arabic),
+                color = Muted, fontSize = 11.sp)
+        }
         if (cards.isNotEmpty()) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1554,16 +2467,27 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                 "Rate your recall to schedule the next review", arabic), color = Muted, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    Triple(label("صعبة", "Again", arabic), 10L * 60L * 1000L, 0),
-                    Triple(label("جيدة", "Good", arabic), 24L * 60L * 60L * 1000L, 1),
-                    Triple(label("سهلة", "Easy", arabic), 3L * 24L * 60L * 60L * 1000L, 3)
-                ).forEach { (rating, delayMillis, days) ->
+                    Triple(label("صعبة", "Again", arabic), 0, Color(0xFFFFB4AB)),
+                    Triple(label("متوسطة", "Hard", arabic), 1, Color(0xFFFFD18A)),
+                    Triple(label("جيدة", "Good", arabic), 2, Aqua),
+                    Triple(label("سهلة", "Easy", arabic), 3, Mint)
+                ).forEach { (rating, grade, tint) ->
                     OutlinedButton(
                         onClick = {
+                            recordStudyActivity(context)
                             val updated = cards.toMutableList()
+                            val schedule = SpacedRepetition.schedule(
+                                rating = grade,
+                                nowMillis = System.currentTimeMillis(),
+                                previousIntervalDays = current.intervalDays,
+                                previousRepetitions = current.repetitions,
+                                previousEaseFactor = current.easeFactor
+                            )
                             updated[reviewIndex] = current.copy(
-                                dueAt = System.currentTimeMillis() + delayMillis,
-                                intervalDays = days
+                                dueAt = schedule.dueAt,
+                                intervalDays = schedule.intervalDays,
+                                repetitions = schedule.repetitions,
+                                easeFactor = schedule.easeFactor
                             )
                             persist(updated)
                             reviewedCount += 1
@@ -1573,7 +2497,7 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
                         },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-                    ) { Text(rating, color = White, fontSize = 12.sp) }
+                    ) { Text(rating, color = tint, fontSize = 12.sp) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1631,7 +2555,9 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
             Button(
                 onClick = {
                     val updated = cards.toMutableList()
-                    val card = UserFlashcard(front.trim(), back.trim())
+                    val card = if (editingIndex in updated.indices) {
+                        updated[editingIndex].copy(front = front.trim(), back = back.trim())
+                    } else UserFlashcard(front.trim(), back.trim())
                     if (editingIndex in updated.indices) updated[editingIndex] = card
                     else updated.add(0, card)
                     persist(updated)
@@ -1694,26 +2620,58 @@ private fun MyFlashcardsScreen(arabic: Boolean) {
 private fun FocusTimerScreen(arabic: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("focus_timer", Context.MODE_PRIVATE) }
-    var selectedMinutes by remember { mutableIntStateOf(25) }
-    var remainingSeconds by remember { mutableIntStateOf(25 * 60) }
-    var isRunning by remember { mutableStateOf(false) }
+    var selectedMinutes by remember { mutableIntStateOf(prefs.getInt("selected_minutes", 25).coerceIn(15, 45)) }
+    var endAtMillis by remember { mutableLongStateOf(prefs.getLong("end_at", 0L)) }
+    var remainingSeconds by remember {
+        mutableIntStateOf(
+            if (endAtMillis > 0L) ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L)
+                .coerceIn(0L, selectedMinutes * 60L).toInt()
+            else prefs.getInt("remaining_seconds", selectedMinutes * 60).coerceIn(0, selectedMinutes * 60)
+        )
+    }
+    var isRunning by remember { mutableStateOf(endAtMillis > System.currentTimeMillis()) }
     var sessions by remember { mutableIntStateOf(prefs.getInt("sessions", 0)) }
     var totalMinutes by remember { mutableIntStateOf(prefs.getInt("total_minutes", 0)) }
 
-    LaunchedEffect(isRunning, remainingSeconds) {
-        if (isRunning) {
-            if (remainingSeconds > 0) {
-                delay(1000L)
-                remainingSeconds -= 1
-            } else {
-                isRunning = false
-                sessions += 1
-                totalMinutes += selectedMinutes
-                prefs.edit()
-                    .putInt("sessions", sessions)
-                    .putInt("total_minutes", totalMinutes)
-                    .apply()
-                remainingSeconds = selectedMinutes * 60
+    fun persistTimer() {
+        prefs.edit()
+            .putInt("selected_minutes", selectedMinutes)
+            .putInt("remaining_seconds", remainingSeconds)
+            .putLong("end_at", endAtMillis)
+            .apply()
+    }
+
+    fun finishSession() {
+        recordStudyActivity(context)
+        isRunning = false
+        endAtMillis = 0L
+        sessions += 1
+        totalMinutes += selectedMinutes
+        remainingSeconds = selectedMinutes * 60
+        prefs.edit()
+            .putInt("sessions", sessions)
+            .putInt("total_minutes", totalMinutes)
+            .putInt("remaining_seconds", remainingSeconds)
+            .putLong("end_at", 0L)
+            .apply()
+    }
+
+    LaunchedEffect(isRunning, endAtMillis) {
+        if (endAtMillis > 0L) {
+            if (endAtMillis <= System.currentTimeMillis()) {
+                finishSession()
+            } else if (isRunning) {
+                while (isRunning && endAtMillis > 0L) {
+                    val left = ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L)
+                        .coerceAtLeast(0L).toInt()
+                    remainingSeconds = left
+                    prefs.edit().putInt("remaining_seconds", left).apply()
+                    if (left == 0) {
+                        finishSession()
+                        break
+                    }
+                    delay(500L)
+                }
             }
         }
     }
@@ -1740,6 +2698,7 @@ private fun FocusTimerScreen(arabic: Boolean) {
                             if (!isRunning) {
                                 selectedMinutes = minutes
                                 remainingSeconds = minutes * 60
+                                persistTimer()
                             }
                         },
                         label = { Text("$minutes ${label("دقيقة", "min", arabic)}") },
@@ -1759,7 +2718,27 @@ private fun FocusTimerScreen(arabic: Boolean) {
             )
             Spacer(Modifier.height(20.dp))
             Button(
-                onClick = { isRunning = !isRunning },
+                onClick = {
+                    if (isRunning) {
+                        when (val pauseResult = FocusTimerEngine.pause(
+                            endAtMillis = endAtMillis,
+                            nowMillis = System.currentTimeMillis(),
+                            maximumSeconds = selectedMinutes * 60
+                        )) {
+                            FocusTimerEngine.PauseResult.Completed -> finishSession()
+                            is FocusTimerEngine.PauseResult.Paused -> {
+                                remainingSeconds = pauseResult.remainingSeconds
+                                isRunning = false
+                                endAtMillis = 0L
+                                persistTimer()
+                            }
+                        }
+                    } else {
+                        endAtMillis = System.currentTimeMillis() + remainingSeconds * 1000L
+                        isRunning = true
+                        persistTimer()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
@@ -1770,7 +2749,9 @@ private fun FocusTimerScreen(arabic: Boolean) {
             OutlinedButton(
                 onClick = {
                     isRunning = false
+                    endAtMillis = 0L
                     remainingSeconds = selectedMinutes * 60
+                    persistTimer()
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1795,8 +2776,8 @@ private fun FocusTimerScreen(arabic: Boolean) {
                 }
             }
         }
-        Text(label("المؤقت يعمل داخل التطبيق فقط؛ لا يرسل إشعارات عند إغلاق التطبيق.",
-            "The timer runs inside the app and does not send notifications after the app is closed.", arabic),
+        Text(label("يُستعاد الوقت الصحيح عند الرجوع للتطبيق حتى لو انتقلت لشاشة أخرى أو أُغلق التطبيق. لا يرسل المؤقت إشعارات بعد الإغلاق.",
+            "The timer restores the correct remaining time when you return, even after leaving the screen or closing the app. It does not send notifications after closure.", arabic),
             color = Muted, fontSize = 11.sp)
     }
 }
@@ -1804,29 +2785,169 @@ private fun FocusTimerScreen(arabic: Boolean) {
 @Composable
 private fun GroupsScreen(arabic: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("study_community", Context.MODE_PRIVATE) }
-    var completedDays by remember {
-        mutableStateOf((1..7).filter { prefs.getBoolean("challenge_day_$it", false) }.toSet())
+    val todayEpochDay = java.time.LocalDate.now().toEpochDay()
+    var challengeStartDay by remember {
+        mutableLongStateOf(prefs.getLong("challenge_start_day", -1L).let { saved ->
+            if (saved >= 0L) saved else todayEpochDay.also {
+                prefs.edit().putLong("challenge_start_day", it).apply()
+            }
+        })
     }
-    val groups = listOf(
-        label("مجموعة Anatomy", "Anatomy study group", arabic),
-        label("مجموعة Foundation", "Foundation study group", arabic)
-    )
+    val activityDays = remember {
+        prefs.getStringSet("activity_days", emptySet())
+            ?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
+    }
+    val completedDays = StudyActivityTracker.completedChallengeDays(challengeStartDay, activityDays)
+    var groupName by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf("") }
+    var myGroups by remember { mutableStateOf(emptyList<StudyGroupSummary>()) }
+    var groupError by remember { mutableStateOf<String?>(null) }
+    var inviteToShare by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun refreshGroups() {
+        if (busy) return
+        busy = true
+        groupError = null
+        scope.launch {
+            runCatching { StudyGroupClient.list(context) }
+                .onSuccess { myGroups = it }
+                .onFailure { groupError = it.localizedMessage ?: "Could not load your study groups." }
+            busy = false
+        }
+    }
+
     ScreenColumn {
         Text(label("مجتمع المذاكرة", "Study community", arabic),
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Groups, null, tint = Mint, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
-            Text(label("ذاكروا مع بعض", "Learn together", arabic),
+            Text(label("مجموعات مذاكرة خاصة بدعوة", "Private invite-only study groups", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Text(label("المشاركة والدعوات تعمل من خلال تطبيقات المشاركة على جهازك. المجموعات المتزامنة ولوحة المتصدرين تحتاج خدمة حسابات وخادمًا، ولم يتم تفعيلهما بعد.",
-                "Invites can be shared through apps on your device. Live groups and leaderboards require an account service and backend, which are not enabled yet.", arabic),
+            Text(label("أنشئ مجموعة وشارك رمز الدعوة مع زملائك، أو انضم لمجموعة باستخدام رمز وصل إليك.",
+                "Create a group and share its invite code with classmates, or join a group using a code you received.", arabic),
                 color = Muted, fontSize = 13.sp)
+            OutlinedTextField(
+                value = groupName, onValueChange = { groupName = it.take(60) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label("اسم المجموعة", "Group name", arabic)) },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    if (!busy) {
+                        busy = true; groupError = null; inviteToShare = null
+                        scope.launch {
+                            runCatching { StudyGroupClient.create(context, groupName) }
+                                .onSuccess { created ->
+                                    groupName = ""
+                                    inviteToShare = created.inviteCode
+                                    myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
+                                }
+                                .onFailure { groupError = it.localizedMessage ?: "Could not create the group." }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = groupName.trim().length >= 3 && !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Add, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("إنشاء مجموعة", "Create group", arabic))
+            }
+            OutlinedTextField(
+                value = inviteCode, onValueChange = { inviteCode = it.filter { c -> c.isLetterOrDigit() }.take(12).uppercase() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label("رمز الدعوة المكوّن من 12 حرفًا", "12-character invite code", arabic)) },
+                singleLine = true
+            )
+            OutlinedButton(
+                onClick = {
+                    if (!busy) {
+                        busy = true; groupError = null
+                        scope.launch {
+                            runCatching { StudyGroupClient.join(context, inviteCode) }
+                                .onSuccess {
+                                    inviteCode = ""
+                                    myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(myGroups)
+                                }
+                                .onFailure { groupError = it.localizedMessage ?: "Could not join the group." }
+                            busy = false
+                        }
+                    }
+                },
+                enabled = inviteCode.length == 12 && !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.GroupAdd, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("انضمام باستخدام الرمز", "Join with invite code", arabic))
+            }
+            OutlinedButton(onClick = { refreshGroups() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("تحديث مجموعاتي", "Refresh my groups", arabic))
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Aqua)
+            if (groupError != null) Text(groupError!!, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+            if (inviteToShare != null) {
+                Text(label("رمز الدعوة: $inviteToShare", "Invite code: $inviteToShare", arabic),
+                    color = Mint, fontWeight = FontWeight.Bold)
+                Button(onClick = {
+                    val message = label("انضم لمجموعة المذاكرة على Mozakra. رمز الدعوة: $inviteToShare",
+                        "Join my Mozakra study group. Invite code: $inviteToShare", arabic)
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, label("مشاركة الدعوة", "Share invitation", arabic)))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Share, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("مشاركة رمز الدعوة", "Share invite code", arabic))
+                }
+            }
+        }
+        myGroups.forEach { group ->
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                if (group.description.isNotBlank()) Text(group.description, color = Muted, fontSize = 12.sp)
+                Text(label("${group.memberCount} أعضاء", "${group.memberCount} members", arabic), color = Aqua, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    if (group.owner) StudyGroupClient.close(context, group.groupId)
+                                    else StudyGroupClient.leave(context, group.groupId)
+                                }.onSuccess { myGroups = runCatching { StudyGroupClient.list(context) }.getOrDefault(emptyList()) }
+                                 .onFailure { groupError = it.localizedMessage ?: "Could not update group membership." }
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.ExitToApp, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (group.owner) label("إغلاق المجموعة", "Close group", arabic)
+                        else label("مغادرة المجموعة", "Leave group", arabic))
+                }
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تحدي 7 أيام مذاكرة", "7-day study challenge", arabic),
                 color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(label(
+                "يُحتسب اليوم تلقائيًا عند حل سؤال أو مراجعة بطاقة أو إكمال مهمة أو جلسة تركيز أو حفظ ملاحظة.",
+                "A day is recorded automatically when you answer a quiz, review a card, complete a task or focus session, or save a note.",
+                arabic
+            ), color = Muted, fontSize = 11.sp)
             Text(label("${completedDays.size} من 7 أيام مكتملة", "${completedDays.size} of 7 days completed", arabic),
                 color = Aqua, fontSize = 13.sp)
             LinearProgressIndicator(
@@ -1834,21 +2955,33 @@ private fun GroupsScreen(arabic: Boolean) {
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
                 color = Mint, trackColor = Color.White.copy(.1f)
             )
-            (1..7).forEach { day ->
+            (0..6).forEach { offset ->
+                val day = offset + 1
+                val isComplete = offset in completedDays
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = day in completedDays,
-                        onCheckedChange = { checked ->
-                            completedDays = if (checked) completedDays + day else completedDays - day
-                            prefs.edit().putBoolean("challenge_day_$day", checked).apply()
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted)
+                    Icon(
+                        if (isComplete) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isComplete) Mint else Muted
                     )
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        if (arabic) "اليوم $day · ذاكر وراجع تقدمك" else "Day $day · Study and review your progress",
-                        color = White
+                        if (arabic) "اليوم $day · ${if (isComplete) "تم تسجيل مذاكرة" else "سجّل نشاطًا دراسيًا"}"
+                        else "Day $day · ${if (isComplete) "Study activity recorded" else "Complete a study activity"}",
+                        color = if (isComplete) Mint else White
                     )
                 }
+            }
+            OutlinedButton(
+                onClick = {
+                    challengeStartDay = todayEpochDay
+                    prefs.edit().putLong("challenge_start_day", todayEpochDay).apply()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Refresh, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("ابدأ التحدي من جديد", "Restart challenge", arabic))
             }
             OutlinedButton(
                 onClick = {
@@ -1869,33 +3002,6 @@ private fun GroupsScreen(arabic: Boolean) {
                 Text(label("مشاركة تقدم التحدي", "Share challenge progress", arabic))
             }
         }
-        groups.forEachIndexed { index, group ->
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Groups, null, tint = if (index == 0) Ice else Violet)
-                    Spacer(Modifier.width(10.dp))
-                    Text(group, color = White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                }
-                OutlinedButton(
-                    onClick = {
-                        val message = if (arabic)
-                            "دعوة مذاكرة من Mozakra: ${group}. تواصل معي للانضمام ومشاركة الملاحظات."
-                        else
-                            "Mozakra study invitation: ${group}. Contact me to coordinate and share notes."
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, message)
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, label("إرسال دعوة", "Send invite", arabic)))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Send, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(label("مشاركة دعوة", "Share invite", arabic))
-                }
-            }
-        }
     }
 }
 
@@ -1905,7 +3011,9 @@ private data class UserFlashcard(
     val front: String,
     val back: String,
     val dueAt: Long = 0L,
-    val intervalDays: Int = 0
+    val intervalDays: Int = 0,
+    val repetitions: Int = 0,
+    val easeFactor: Double = 2.5
 )
 
 
@@ -1928,12 +3036,34 @@ private fun NotesScreen(arabic: Boolean) {
     var searchQuery by remember { mutableStateOf("") }
     var editingIndex by remember { mutableIntStateOf(-1) }
 
+    val exportNotesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val exportText = notes.joinToString("\n\n------------------------------\n\n") { note ->
+                "${note.title}\n\n${note.body}"
+            }
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { writer ->
+                    writer.write(exportText)
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (saved.isSuccess) label("تم تصدير الملاحظات", "Notes exported", arabic)
+                else label("تعذر تصدير الملاحظات", "Could not export notes", arabic),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     fun persist(updated: List<StudyNote>) {
         val array = JSONArray()
         updated.forEach { note ->
             array.put(JSONObject().put("title", note.title).put("body", note.body))
         }
         prefs.edit().putString("notes", array.toString()).apply()
+        if (updated.size > notes.size) recordStudyActivity(context)
         notes = updated
     }
 
@@ -1955,6 +3085,16 @@ private fun NotesScreen(arabic: Boolean) {
         Text(label("أنشئ ملاحظاتك وعدّلها وابحث فيها. تظل محفوظة على هذا الجهاز فقط.",
             "Create, edit and search your notes. They stay on this device only.", arabic),
             color = Muted, fontSize = 13.sp)
+        if (notes.isNotEmpty()) {
+            OutlinedButton(
+                onClick = { exportNotesLauncher.launch("Mozakra-study-notes.txt") },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(8.dp))
+                Text(label("تصدير كل الملاحظات", "Export all notes", arabic))
+            }
+        }
         GlassPanel(Modifier.fillMaxWidth()) {
             if (editingIndex >= 0) {
                 Text(label("تعديل الملاحظة", "Edit note", arabic),
@@ -2093,10 +3233,350 @@ private fun NotesScreen(arabic: Boolean) {
 }
 
 @Composable
+private fun AcademicProfileField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    arabicLabel: String,
+    englishLabel: String,
+    arabic: Boolean
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(label(arabicLabel, englishLabel, arabic)) },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = White, unfocusedTextColor = White,
+            focusedBorderColor = Ice, unfocusedBorderColor = Color.White.copy(.2f),
+            focusedLabelColor = Ice, unfocusedLabelColor = Muted, cursorColor = Ice
+        )
+    )
+}
+
+@Composable
+private fun AcademicProfileSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("academic_profile", Context.MODE_PRIVATE) }
+    var university by remember { mutableStateOf(prefs.getString("university", "").orEmpty()) }
+    var faculty by remember { mutableStateOf(prefs.getString("faculty", "").orEmpty()) }
+    var program by remember { mutableStateOf(prefs.getString("program", "").orEmpty()) }
+    var academicYear by remember { mutableStateOf(prefs.getString("year", "").orEmpty()) }
+    var semester by remember { mutableStateOf(prefs.getString("semester", "").orEmpty()) }
+    var module by remember { mutableStateOf(prefs.getString("module", "").orEmpty()) }
+    var subject by remember { mutableStateOf(prefs.getString("subject", "").orEmpty()) }
+    var saved by remember { mutableStateOf(false) }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.School, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(label("بياناتك الدراسية", "Academic profile", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("تُحفظ على هذا الجهاز وتساعدك على تنظيم موادك.", "Saved on this device to organize your study context.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            }
+        }
+        AcademicProfileField(university, { university = it; saved = false }, "الجامعة", "University", arabic)
+        AcademicProfileField(faculty, { faculty = it; saved = false }, "الكلية", "Faculty", arabic)
+        AcademicProfileField(program, { program = it; saved = false }, "البرنامج أو التخصص", "Program or major", arabic)
+        AcademicProfileField(academicYear, { academicYear = it; saved = false }, "السنة الدراسية", "Academic year", arabic)
+        AcademicProfileField(semester, { semester = it; saved = false }, "الفصل الدراسي", "Semester", arabic)
+        AcademicProfileField(module, { module = it; saved = false }, "الموديل أو المرحلة", "Module or block", arabic)
+        AcademicProfileField(subject, { subject = it; saved = false }, "المادة الحالية", "Current subject", arabic)
+        Button(
+            onClick = {
+                prefs.edit()
+                    .putString("university", university.trim())
+                    .putString("faculty", faculty.trim())
+                    .putString("program", program.trim())
+                    .putString("year", academicYear.trim())
+                    .putString("semester", semester.trim())
+                    .putString("module", module.trim())
+                    .putString("subject", subject.trim())
+                    .apply()
+                saved = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Save, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("حفظ البيانات الدراسية", "Save academic profile", arabic))
+        }
+        if (saved) {
+            Text(label("تم الحفظ على هذا الجهاز.", "Saved on this device.", arabic),
+                color = Mint, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun LocalBackupSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    var pendingBackup by remember { mutableStateOf<LocalBackupSnapshot?>(null) }
+    var backupError by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val stores = LocalBackupCodec.allowedStores.associateWith { name ->
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                }
+                LocalBackupCodec.encode(stores, LocalLectureLibrary.exportForBackup(context))
+            }.mapCatching { json ->
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(json)
+                } ?: throw IllegalStateException("Could not open the selected file.")
+            }
+            android.widget.Toast.makeText(
+                context,
+                if (result.isSuccess) label("تم إنشاء النسخة الاحتياطية", "Backup created", arabic)
+                else label("تعذر إنشاء النسخة الاحتياطية", "Could not create backup", arabic),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            backupError = result.exceptionOrNull()?.message
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= LocalBackupCodec.MAX_BACKUP_BYTES) {
+                            "Backup is larger than the 5 MB safety limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalStateException("Could not read the selected file.")
+                LocalBackupCodec.decode(bytes.toString(Charsets.UTF_8))
+            }
+            result.onSuccess {
+                pendingBackup = it
+                backupError = null
+            }.onFailure {
+                backupError = it.message ?: "Invalid backup file."
+            }
+        }
+    }
+
+    fun applyStores(stores: Map<String, Map<String, *>>): Boolean {
+        return stores.all { (name, values) ->
+            val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            values.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> throw IllegalArgumentException("Unsupported backup value.")
+                }
+            }
+            editor.commit()
+        }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Backup, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("نسخة احتياطية لبياناتك", "Local data backup", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label(
+                    "احفظ المحاضرات المستخرجة والملاحظات والبطاقات والخطة والتقدم والإعدادات في ملف واحد.",
+                    "Save extracted lecture text, notes, flashcards, planner tasks, progress and academic settings in one file.",
+                    arabic
+                ), color = Muted, fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { exportLauncher.launch("Mozakra-backup.json") },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileDownload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("تصدير", "Export", arabic))
+            }
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FileUpload, null)
+                Spacer(Modifier.width(5.dp))
+                Text(label("استعادة", "Restore", arabic))
+            }
+        }
+        Text(label(
+            "النسخة تشمل نصوص المحاضرات المستخرجة، ولا تشمل ملفات PDF الأصلية. الاستعادة تستبدل البيانات المحلية المشمولة.",
+            "The backup includes extracted lecture text, not original PDF files. Restore replaces the included local app data.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
+        backupError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+    }
+
+    pendingBackup?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingBackup = null },
+            title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore", arabic)) },
+            text = {
+                Text(label(
+                    "الملف يحتوي على ${backup.entryCount} عنصرًا و${backup.lectureLibrary?.size ?: 0} محاضرة محفوظة. استعادة النسخة ستحل محل البيانات المحلية الحالية المشمولة. هل تريد المتابعة؟",
+                    "This file contains ${backup.entryCount} entries and ${backup.lectureLibrary?.size ?: 0} saved lectures. Restoring replaces the included local app data. Continue?",
+                    arabic
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val previous = backup.stores.keys.associateWith { name ->
+                        context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                    }
+                    val previousLibrary = if (backup.lectureLibrary != null)
+                        LocalLectureLibrary.exportForBackup(context) else null
+                    val restored = runCatching {
+                        if (!applyStores(backup.stores)) throw IllegalStateException("Could not restore app preferences.")
+                        backup.lectureLibrary?.let { LocalLectureLibrary.restoreFromBackup(context, it) }
+                        true
+                    }.getOrDefault(false)
+                    if (!restored) {
+                        applyStores(previous)
+                        previousLibrary?.let { oldLibrary ->
+                            runCatching { LocalLectureLibrary.restoreFromBackup(context, oldLibrary) }
+                        }
+                        backupError = label(
+                            "فشلت الاستعادة؛ تمت محاولة إعادة البيانات السابقة.",
+                            "Restore failed; the previous data was rolled back where possible.",
+                            arabic
+                        )
+                    } else {
+                        backupError = null
+                        android.widget.Toast.makeText(
+                            context,
+                            label("تمت الاستعادة. سيعاد تشغيل الشاشة لتحديث البيانات.", "Restore complete. The screen will reload to refresh data.", arabic),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        pendingBackup = null
+                        (context as? ComponentActivity)?.recreate()
+                    }
+                }) { Text(label("استعادة البيانات", "Restore data", arabic)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBackup = null }) {
+                    Text(label("إلغاء", "Cancel", arabic))
+                }
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun StudyReminderSettings(arabic: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(StudyReminderAlarm.PREFS, Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var hour by remember { mutableIntStateOf(prefs.getInt("hour", 20).coerceIn(0, 23)) }
+    var minute by remember { mutableIntStateOf(prefs.getInt("minute", 0).coerceIn(0, 59)) }
+
+    fun saveReminder(isEnabled: Boolean, selectedHour: Int = hour, selectedMinute: Int = minute) {
+        prefs.edit()
+            .putBoolean("enabled", isEnabled)
+            .putInt("hour", selectedHour)
+            .putInt("minute", selectedMinute)
+            .apply()
+        enabled = isEnabled
+        hour = selectedHour
+        minute = selectedMinute
+        if (isEnabled) StudyReminderAlarm.scheduleNext(context) else StudyReminderAlarm.cancel(context)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            saveReminder(true)
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                label("يجب السماح بالإشعارات لتفعيل التذكير.", "Allow notifications to enable reminders.", arabic),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.NotificationsActive, null, tint = Aqua)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label("تذكير المذاكرة اليومي", "Daily study reminder", arabic),
+                    color = White, fontWeight = FontWeight.Bold)
+                Text(label("إشعار محلي في الوقت الذي تختاره.", "A local notification at the time you choose.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = { checked ->
+                    if (checked && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        !StudyReminderAlarm.isNotificationAllowed(context)) {
+                        permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        saveReminder(checked)
+                    }
+                }
+            )
+        }
+        OutlinedButton(
+            onClick = {
+                android.app.TimePickerDialog(
+                    context,
+                    { _, selectedHour, selectedMinute ->
+                        saveReminder(enabled, selectedHour, selectedMinute)
+                    },
+                    hour,
+                    minute,
+                    false
+                ).show()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Schedule, null)
+            Spacer(Modifier.width(8.dp))
+            Text(label("وقت التذكير: %02d:%02d".format(hour, minute),
+                "Reminder time: %02d:%02d".format(hour, minute), arabic))
+        }
+        Text(label(
+            "التذكير يعمل على هذا الجهاز فقط، وموعد الإشعار تقريبي وقد يتأخر حسب وضع توفير الطاقة.",
+            "Reminders run on this device only. Delivery time is approximate and may be delayed by battery optimization.",
+            arabic
+        ), color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
 private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
-                           setArabic: (Boolean) -> Unit, openProfile: () -> Unit) {
+                           glassIntensity: Float, setArabic: (Boolean) -> Unit,
+                           setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        AcademicProfileSettings(arabic)
+        LocalBackupSettings(arabic)
+        StudyReminderSettings(arabic)
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Person, null, tint = Aqua)
@@ -2121,18 +3601,69 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 FilterChip(selected = !arabic, onClick = { setArabic(false) }, label = { Text("English") })
             }
         }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.WaterDrop, null, tint = Aqua)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label("قوة تأثير الزجاج", "Glass intensity", arabic), color = White)
+                    Text(
+                        label("تحكم في الزجاج من الشفاف للمُعتّم؛ الإعداد الافتراضي 35٪.", "Tune glass from clear to tinted; Exhale default is 35%.", arabic),
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
+                Text("${(glassIntensity * 100).toInt()}%", color = Ice, fontWeight = FontWeight.SemiBold)
+            }
+            Slider(
+                value = glassIntensity,
+                onValueChange = setGlassIntensity,
+                valueRange = 0f..1f,
+                steps = 9
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label("شفاف", "Clear", arabic), color = Muted, fontSize = 11.sp)
+                TextButton(onClick = { setGlassIntensity(0.35f) }) {
+                    Text(label("إعادة ضبط Exhale", "Reset Exhale default", arabic))
+                }
+                Text(label("مُعتّم", "Tinted", arabic), color = Muted, fontSize = 11.sp)
+            }
+        }
         listOf(
-            label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
-            label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
-            label("الخصوصية والأمان", "Privacy and security", arabic),
-            label("المساعدة والدعم", "Help and support", arabic)
-        ).forEach { item ->
-            GlassPanel(Modifier.fillMaxWidth().clickable { }) {
+            Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
+                label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic)),
+            Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
+                label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
+            Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
+                label("الملاحظات والخطط والبطاقات محفوظة محليًا على هذا الجهاز. تسجيل الدخول والمزامنة السحابية غير مفعّلين.", "Notes, plans and flashcards are stored locally on this device. Sign-in and cloud sync are not enabled.", arabic)),
+            Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
+                label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
+        ).forEach { (icon, title, description) ->
+            GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item, color = White, modifier = Modifier.weight(1f))
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+                    Icon(icon, null, tint = Aqua)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(title, color = White, fontWeight = FontWeight.SemiBold)
+                        Text(description, color = Muted, fontSize = 12.sp)
+                    }
                 }
             }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("تراخيص ومصادر مفتوحة", "Open-source licenses", arabic),
+                color = White, fontWeight = FontWeight.SemiBold)
+            Text(
+                label(
+                    "تتضمن واجهة الزجاج مكونات مقتبسة ومعدلة من Exhale / Convx بترخيص GNU GPL-3.0، إلى جانب مكتبة Backdrop بترخيص Apache-2.0. نصوص التراخيص وإشعارات النسب موجودة ضمن ملفات التطبيق.",
+                    "The glass UI includes adapted components from Exhale / Convx under GNU GPL-3.0, alongside Backdrop under Apache-2.0. License texts and attribution notices are bundled with the app.",
+                    arabic
+                ),
+                color = Muted, fontSize = 12.sp
+            )
         }
         Text("Mozakra · Native Android · 0.2.0", color = Muted, fontSize = 11.sp)
     }
@@ -2153,10 +3684,11 @@ private fun ProfileScreen(arabic: Boolean) {
                 color = White, fontWeight = FontWeight.Bold)
             Text(label("واجهة الحساب جاهزة للتطوير، وسيتم توصيل تسجيل الدخول والمزامنة الآمنة في مرحلة الخدمات الخلفية.", "The account interface is prepared; secure sign-in and sync will be connected in the backend phase.", arabic),
                 color = Muted, fontSize = 13.sp)
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                Text(label("تسجيل الدخول (قريباً)", "Sign in (coming soon)", arabic), color = Ice)
-            }
+            Text(
+                label("تسجيل الدخول غير متاح في هذه النسخة؛ لا يتم جمع بيانات حساب أو إرسالها إلى خادم.",
+                    "Sign-in is unavailable in this build; no account data is collected or sent to a server.", arabic),
+                color = Muted, fontSize = 12.sp
+            )
         }
     }
 }
