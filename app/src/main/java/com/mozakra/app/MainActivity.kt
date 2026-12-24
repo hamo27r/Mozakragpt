@@ -704,7 +704,7 @@ private fun MozakraApp() {
                             }
                             "progress" -> ProgressScreen(
                                 arabic, Modifier.weight(1f), completedTasks.size, plannerTasks.size,
-                                flashDueTimes.values.count { it > 0L }, quizAttempts, quizCorrect,
+                                (0 until flashQuestions.size).count { reviewPrefs.getBoolean("reviewed_$it", false) }, quizAttempts, quizCorrect,
                                 topicPerformance
                             )
                             "settings" -> SettingsScreen(
@@ -731,7 +731,10 @@ private fun MozakraApp() {
                                 { intervalMillis ->
                                     recordStudyActivity(context, "flashcard")
                                     val dueAt = System.currentTimeMillis() + intervalMillis
-                                    reviewPrefs.edit().putLong("due_$flashIndex", dueAt).apply()
+                                    reviewPrefs.edit()
+                                        .putLong("due_$flashIndex", dueAt)
+                                        .putBoolean("reviewed_$flashIndex", true)
+                                        .apply()
                                     flashDueTimes = flashDueTimes + (flashIndex to dueAt)
                                     flashIndex = (flashIndex + 1) % flashQuestions.size
                                     showFlashAnswer = false
