@@ -25,7 +25,7 @@ create table if not exists public.study_resources (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     constraint study_resources_has_location check (storage_path is not null or source_url is not null),
-    constraint study_resources_source_url_scheme check (source_url is null or source_url ~ '^https?://')
+    constraint study_resources_source_url_scheme check (source_url is null or source_url ~ '^https://')
 );
 
 create index if not exists study_resources_approved_catalog_idx
