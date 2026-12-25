@@ -34,10 +34,12 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    suspend fun refreshSubmissions() {
+    suspend fun refreshSubmissions(showError: Boolean = true) {
         runCatching { StudyResourceClient.mySubmissions(context) }
             .onSuccess { resources = it }
-            .onFailure { message = it.localizedMessage ?: "Could not load submissions." }
+            .onFailure {
+                if (showError) message = it.localizedMessage ?: "Could not load submissions."
+            }
     }
 
     LaunchedEffect(Unit) {
@@ -101,7 +103,8 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
                         .onSuccess {
                             message = if (arabic) "تم إرسال المادة للمراجعة. لن تظهر قبل الموافقة." else "Submitted for moderation. It will not be public until approved."
                             title = ""; description = ""; subject = ""; url = ""
-                            refreshSubmissions()
+                            // A refresh failure must not overwrite the successful submission confirmation.
+                            refreshSubmissions(showError = false)
                         }
                         .onFailure { message = it.localizedMessage ?: "Submission failed." }
                     busy = false
