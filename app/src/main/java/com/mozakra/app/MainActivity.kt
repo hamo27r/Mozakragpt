@@ -626,7 +626,7 @@ private fun MozakraApp() {
             }
             Box(Modifier.fillMaxSize().background(Night)) {
                 Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
-                    CompositionLocalProvider(LocalBackdropNestingDepth provides 1) {
+                    CompositionLocalProvider(LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)) {
                         AmbientBackdrop()
                     }
                 }
@@ -642,7 +642,7 @@ private fun MozakraApp() {
                         if (mainTab) {
                             CompositionLocalProvider(
                                 LocalLiquidGlassBackdrop provides pageBackdrop,
-                                LocalBackdropNestingDepth provides 1
+                                LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)
                             ) {
                                 FloatingNavigation(route, arabic) { route = it }
                             }
@@ -654,7 +654,7 @@ private fun MozakraApp() {
                             .padding(bottom = insets.calculateBottomPadding())
                             .layerBackdrop(pageBackdrop)
                     ) {
-                        CompositionLocalProvider(LocalBackdropNestingDepth provides 1) {
+                        CompositionLocalProvider(LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
                             GlassPanel(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
