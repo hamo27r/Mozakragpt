@@ -26,6 +26,19 @@ class StudyResourceClientTest {
         }
     }
 
+    @Test fun rejectsUrlsWithEmbeddedCredentialsOrExcessiveLength() {
+        assertFalse(runCatching {
+            StudyResourceClient.validate(valid("https://student:password@example.org/file"))
+        }.isSuccess)
+        assertFalse(runCatching {
+            StudyResourceClient.validate(valid("https://example.org/" + "a".repeat(2048)))
+        }.isSuccess)
+    }
+
+    @Test fun acceptsHttpsUrlWithUppercaseScheme() {
+        StudyResourceClient.validate(valid("HTTPS://example.org/notes.pdf"))
+    }
+
     @Test fun rejectsInvalidKindAndShortTitle() {
         assertFalse(runCatching { StudyResourceClient.validate(valid().copy(resourceKind = "script")) }.isSuccess)
         assertFalse(runCatching { StudyResourceClient.validate(valid().copy(title = "abc")) }.isSuccess)
