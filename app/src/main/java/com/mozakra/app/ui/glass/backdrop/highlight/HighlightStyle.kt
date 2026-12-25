@@ -68,10 +68,11 @@ interface HighlightStyle {
             runtimeShaderCache: RuntimeShaderCache
         ): RuntimeShader? {
             return if (isRuntimeShaderSupported()) {
-                runtimeShaderCache.obtainRuntimeShader(
-                    "Default",
-                    DefaultHighlightShaderString
-                ).apply {
+                runCatching {
+                    runtimeShaderCache.obtainRuntimeShader(
+                        "Default",
+                        DefaultHighlightShaderString
+                    ).apply {
                     val w = size.width
                     val h = size.height
                     setFloatUniform("halfSize", w * 0.5f, h * 0.5f)
@@ -82,7 +83,10 @@ interface HighlightStyle {
                     val angleRad = angle * (PI / 180f).toFloat()
                     setFloatUniform("lightDir", cos(angleRad), sin(angleRad))
                     setFloatUniform("falloff", falloff)
-                }
+                    }
+                }.onFailure {
+                    android.util.Log.w("MozakraGlass", "Default highlight shader unavailable; using plain highlight.", it)
+                }.getOrNull()
             } else {
                 null
             }
@@ -103,10 +107,11 @@ interface HighlightStyle {
             runtimeShaderCache: RuntimeShaderCache
         ): RuntimeShader? {
             return if (isRuntimeShaderSupported()) {
-                runtimeShaderCache.obtainRuntimeShader(
-                    "Ambient",
-                    AmbientHighlightShaderString
-                ).apply {
+                runCatching {
+                    runtimeShaderCache.obtainRuntimeShader(
+                        "Ambient",
+                        AmbientHighlightShaderString
+                    ).apply {
                     val w = size.width
                     val h = size.height
                     setFloatUniform("halfSize", w * 0.5f, h * 0.5f)
@@ -115,7 +120,10 @@ interface HighlightStyle {
                     val angleRad = 45f * (PI / 180f).toFloat()
                     setFloatUniform("lightDir", cos(angleRad), sin(angleRad))
                     setFloatUniform("falloff", 1f)
-                }
+                    }
+                }.onFailure {
+                    android.util.Log.w("MozakraGlass", "Ambient highlight shader unavailable; skipping shader highlight.", it)
+                }.getOrNull()
             } else {
                 null
             }
