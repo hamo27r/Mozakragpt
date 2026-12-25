@@ -17,8 +17,8 @@ class KnowledgeGapRadarTest {
         assertEquals(33, insight.accuracyPercent)
     }
 
-    @Test fun masteryRequiresRecentEnoughEvidenceAndEnoughAttempts() {
-        assertEquals(TopicStudyState.RECENTLY_MASTERED,
+    @Test fun masteryRequiresEnoughAttemptsAndAccuracyEvidence() {
+        assertEquals(TopicStudyState.MASTERED_BY_ATTEMPTS,
             KnowledgeGapRadar.analyze(mapOf("Biochemistry" to TopicPerformance(5, 5))).single().state)
         assertEquals(TopicStudyState.NEEDS_REVIEW,
             KnowledgeGapRadar.analyze(mapOf("Biochemistry" to TopicPerformance(2, 2))).single().state)
