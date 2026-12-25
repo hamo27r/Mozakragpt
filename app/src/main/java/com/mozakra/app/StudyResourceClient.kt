@@ -104,13 +104,15 @@ internal object StudyResourceClient {
         context: Context,
         university: String,
         faculty: String,
+        program: String,
         academicYear: String,
         subject: String
     ): List<StudyResource> = withContext(Dispatchers.IO) {
         val token = SupabaseAuthSession.accessToken(context)
         val query = "/rest/v1/$TABLE?select=*&status=eq.approved" +
             "&university=eq.${enc(university)}&faculty=eq.${enc(faculty)}" +
-            "&academic_year=eq.${enc(academicYear)}&subject=eq.${enc(subject)}" +
+            "&program=eq.${enc(program)}&academic_year=eq.${enc(academicYear)}" +
+            "&subject=eq.${enc(subject)}" +
             "&order=created_at.desc&limit=100"
         val rows = request(context, query, token, "GET").optJSONArray("data") ?: JSONArray()
         parseRows(rows)
