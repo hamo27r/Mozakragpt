@@ -31,12 +31,13 @@ fun LanguageLearningScreen(arabicUi: Boolean, modifier: Modifier = Modifier) {
     val prefs = remember { context.getSharedPreferences("language_learning", android.content.Context.MODE_PRIVATE) }
     var selectedLanguage by remember { mutableStateOf(LearningLanguage.ENGLISH) }
     var selectedLevel by remember { mutableStateOf(LanguageLevel.A1) }
+    var arabicTrack by remember { mutableStateOf(ArabicLearningTrack.NATIVE) }
     var completedIds by remember {
         mutableStateOf(prefs.getStringSet("completed_lessons", emptySet()).orEmpty().toSet())
     }
     var activeLesson by remember { mutableStateOf<LanguageLesson?>(null) }
     val lessons = remember(selectedLanguage, selectedLevel) {
-        LanguageLearningCatalog.lessons(selectedLanguage, selectedLevel)
+        LanguageLearningCatalog.lessons(selectedLanguage, selectedLevel, arabicTrack)
     }
     val progress = LanguageLearningCatalog.progress(lessons, completedIds)
     val ar = arabicUi
@@ -84,6 +85,18 @@ fun LanguageLearningScreen(arabicUi: Boolean, modifier: Modifier = Modifier) {
                     )
                 }
                 if (rowLanguages.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+
+        if (selectedLanguage == LearningLanguage.ARABIC) {
+            Text(if (ar) "مسار تعلم العربية" else "Arabic learning track",
+                color = LanguageWhite, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ArabicLearningTrack.entries.forEach { track ->
+                    FilterChip(selected = arabicTrack == track,
+                        onClick = { arabicTrack = track; activeLesson = null },
+                        label = { Text(if (ar) track.titleArabic else track.titleEnglish) })
+                }
             }
         }
 
