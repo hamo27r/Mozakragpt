@@ -141,7 +141,7 @@ internal object StudyResourceClient {
                     academicYear = row.optString("academic_year"),
                     subject = row.optString("subject"),
                     languageCode = row.optString("language_code", "ar"),
-                    sourceUrl = row.optString("source_url").takeIf { it.startsWith("https://") },
+                    sourceUrl = row.optString("source_url").takeIf { it.startsWith("https://", ignoreCase = true) },
                     status = row.optString("status"),
                     moderationNote = row.optString("moderation_note"),
                     createdAt = row.optString("created_at")
