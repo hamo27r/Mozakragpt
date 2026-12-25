@@ -86,25 +86,8 @@ with check (
     and download_count = 0
 );
 
--- Owners may edit only their own unreviewed/rejected/needs-changes submissions.
--- Review state and moderation fields remain server/admin controlled.
-drop policy if exists "Owners can edit unapproved submissions" on public.study_resources;
-create policy "Owners can edit unapproved submissions"
-on public.study_resources for update
-to authenticated
-using (
-    owner_id = (select auth.uid())
-    and status in ('pending', 'rejected', 'needs_changes')
-)
-with check (
-    owner_id = (select auth.uid())
-    and status in ('pending', 'rejected', 'needs_changes')
-    and moderator_id is null
-    and reviewed_at is null
-    and share_slug is null
-    and view_count = 0
-    and download_count = 0
-);
+-- Editing is intentionally disabled in this first release. Add a dedicated
+-- resubmission flow and policy only after moderator-state transitions are designed.
 
 -- No client-side delete policy: moderation history and resource URLs are retained.
 revoke all on public.study_resources from anon;
@@ -116,8 +99,4 @@ revoke insert, update on public.study_resources from authenticated;
 grant insert (
     owner_id, title, description, resource_kind, university, faculty, program,
     academic_year, subject, language_code, storage_path, source_url, status
-) on public.study_resources to authenticated;
-grant update (
-    title, description, resource_kind, university, faculty, program,
-    academic_year, subject, language_code, storage_path, source_url
 ) on public.study_resources to authenticated;
