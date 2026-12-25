@@ -81,7 +81,7 @@ object LanguageLearningCatalog {
         examples: List<Pair<String, String>>,
         arabicTrack: ArabicLearningTrack? = null
     ) = LanguageLesson(
-        id = "${language.code}_a1_${skill.name.lowercase()}",
+        id = "${language.code}_a1_${skill.name.lowercase()}_${arabicTrack?.name?.lowercase() ?: "general"}",
         language = language, level = LanguageLevel.A1, skill = skill,
         titleArabic = titleAr, titleEnglish = titleEn,
         descriptionArabic = descAr, descriptionEnglish = descEn,
