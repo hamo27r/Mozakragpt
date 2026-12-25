@@ -28,7 +28,7 @@ create table if not exists public.study_resources (
     constraint study_resources_source_url_scheme check (
         source_url is null or (
             char_length(source_url) <= 2048
-            and source_url ~* '^https://[^/?#@[:space:]]+([/?#]|$)'
+            and source_url ~* '^https://([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\\[[0-9a-f:]+\\])(:[0-9]{1,5})?([/?#]|$)'
         )
     )
 );
