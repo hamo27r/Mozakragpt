@@ -1513,7 +1513,7 @@ private fun ProgressScreen(
                             Text(when (insight.state) {
                                 TopicStudyState.REPEATED_MISCONCEPTION -> label("محتاج تأسيس", "Concept gap", arabic)
                                 TopicStudyState.NEEDS_REVIEW -> label("مراجعة", "Review", arabic)
-                                TopicStudyState.RECENTLY_MASTERED -> label("متقن مؤخرًا", "Recently mastered", arabic)
+                                TopicStudyState.MASTERED_BY_ATTEMPTS -> label("أداء قوي حسب المحاولات", "Strong performance by attempts", arabic)
                                 TopicStudyState.NOT_STUDIED -> label("لم يُدرس", "Not studied", arabic)
                             }, color = if (insight.state == TopicStudyState.REPEATED_MISCONCEPTION) Violet else Aqua,
                                 fontSize = 11.sp)
