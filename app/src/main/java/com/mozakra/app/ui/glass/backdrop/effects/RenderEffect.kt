@@ -35,10 +35,15 @@ fun BackdropEffectScope.runtimeShaderEffect(
 ) {
     if (!isRuntimeShaderSupported()) return
 
-    val effect =
-        RuntimeShaderEffect(
-            runtimeShader = obtainRuntimeShader(key, shaderString).apply(block),
-            uniformShaderName = uniformShaderName
-        )
-    renderEffect = renderEffect.chain(effect)
+    try {
+        val effect =
+            RuntimeShaderEffect(
+                runtimeShader = obtainRuntimeShader(key, shaderString).apply(block),
+                uniformShaderName = uniformShaderName
+            )
+        renderEffect = renderEffect.chain(effect)
+    } catch (failure: RuntimeException) {
+        // Keep the original backdrop pixels; shader failures must never crash drawing.
+        android.util.Log.w("MozakraGlass", "Runtime shader effect unavailable; using unfiltered backdrop.", failure)
+    }
 }
