@@ -50,6 +50,12 @@ const val MAX_BACKDROP_NESTING_DEPTH = 1
 
 val LocalBackdropNestingDepth = compositionLocalOf { 0 }
 
+internal fun canCaptureBackdropAtDepth(depth: Int): Boolean =
+    depth < MAX_BACKDROP_NESTING_DEPTH
+
+internal fun shouldUseFlatGlassAtDepth(depth: Int): Boolean =
+    depth > MAX_BACKDROP_NESTING_DEPTH
+
 @Composable
 fun rememberLayerBackdrop(
     graphicsLayer: GraphicsLayer = rememberGraphicsLayer(),
@@ -69,7 +75,7 @@ class LayerBackdrop internal constructor(
 ) : Backdrop {
 
     internal val canRecord: Boolean
-        get() = nestingDepth < MAX_BACKDROP_NESTING_DEPTH
+        get() = canCaptureBackdropAtDepth(nestingDepth)
 
 
     override val isCoordinatesDependent: Boolean = true
