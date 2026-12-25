@@ -15,6 +15,17 @@ class StudyResourceClientTest {
         sourceUrl = url
     )
 
+    @Test fun safeSourceUrlRejectsMalformedOrCredentialBearingDatabaseValues() {
+        assertFalse(StudyResourceClient.safeSourceUrl("https://") != null)
+        assertFalse(StudyResourceClient.safeSourceUrl("https://user:pass@example.org/file") != null)
+        assertFalse(StudyResourceClient.safeSourceUrl("https://example.org/" + "x".repeat(2048)) != null)
+        assertFalse(StudyResourceClient.safeSourceUrl("http://example.org/file") != null)
+    }
+
+    @Test fun safeSourceUrlAcceptsUppercaseHttpsAndValidHost() {
+        assertTrue(StudyResourceClient.safeSourceUrl("HTTPS://example.org/file") != null)
+    }
+
     @Test fun acceptsValidHttpsSubmission() {
         StudyResourceClient.validate(valid())
     }
