@@ -29,7 +29,7 @@ create table if not exists public.study_resources (
 );
 
 create index if not exists study_resources_approved_catalog_idx
-    on public.study_resources (university, faculty, academic_year, subject, created_at desc)
+    on public.study_resources (university, faculty, program, academic_year, subject, created_at desc)
     where status = 'approved';
 
 create index if not exists study_resources_owner_status_idx
