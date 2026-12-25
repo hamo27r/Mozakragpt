@@ -98,5 +98,5 @@ grant select on public.study_resources to authenticated;
 revoke insert, update on public.study_resources from authenticated;
 grant insert (
     owner_id, title, description, resource_kind, university, faculty, program,
-    academic_year, subject, language_code, storage_path, source_url, status
+    academic_year, subject, language_code, source_url, status
 ) on public.study_resources to authenticated;
