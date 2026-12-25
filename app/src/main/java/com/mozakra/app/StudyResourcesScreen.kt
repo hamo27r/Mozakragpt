@@ -33,7 +33,6 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
     var message by remember { mutableStateOf<String?>(null) }
 
     suspend fun refreshSubmissions() {
-        message = null
         runCatching { StudyResourceClient.mySubmissions(context) }
             .onSuccess { resources = it }
             .onFailure { message = it.localizedMessage ?: "Could not load submissions." }
@@ -112,6 +111,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
         OutlinedButton(onClick = {
             scope.launch {
                 busy = true
+                message = null
                 refreshSubmissions()
                 busy = false
             }
