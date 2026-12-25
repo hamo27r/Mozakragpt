@@ -4,6 +4,7 @@ import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalGlassReducedTransparency
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
+import com.mozakra.app.ui.glass.backdrop.backdrops.LocalBackdropNestingDepth
 import com.mozakra.app.ui.glass.material.GlassRole
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
@@ -625,17 +626,24 @@ private fun MozakraApp() {
             }
             Box(Modifier.fillMaxSize().background(Night)) {
                 Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
-                    AmbientBackdrop()
+                    CompositionLocalProvider(LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)) {
+                        AmbientBackdrop()
+                    }
                 }
+                // Page surfaces sample the independent ambient capture, never the page
+                // capture that is currently recording their own RenderNodes.
                 CompositionLocalProvider(
-                    LocalLiquidGlassBackdrop provides pageBackdrop
+                    LocalLiquidGlassBackdrop provides glassBackdrop
                 ) {
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
                     bottomBar = {
                         if (mainTab) {
-                            CompositionLocalProvider(LocalLiquidGlassBackdrop provides pageBackdrop) {
+                            CompositionLocalProvider(
+                                LocalLiquidGlassBackdrop provides pageBackdrop,
+                                LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)
+                            ) {
                                 FloatingNavigation(route, arabic) { route = it }
                             }
                         }
@@ -646,6 +654,7 @@ private fun MozakraApp() {
                             .padding(bottom = insets.calculateBottomPadding())
                             .layerBackdrop(pageBackdrop)
                     ) {
+                        CompositionLocalProvider(LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
                             GlassPanel(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -670,6 +679,8 @@ private fun MozakraApp() {
                                             "notes" -> label("ملاحظاتي", "My notes", arabic)
                                             "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
                                             "mycards" -> label("بطاقاتي", "My flashcards", arabic)
+                                            "languages" -> label("تعلم اللغات", "Language learning", arabic)
+                                            "resources" -> label("مكتبة مواد الطلاب", "Student resources", arabic)
                                             "profile" -> label("حسابي", "My account", arabic)
                                             else -> "Mozakra"
                                         },
@@ -858,6 +869,7 @@ private fun MozakraApp() {
                             )
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
+                                topicPerformance = topicPerformance,
                                 aiPlan = plannerAiPlan,
                                 aiBusy = plannerAiBusy,
                                 aiError = plannerAiError,
@@ -1009,8 +1021,11 @@ private fun MozakraApp() {
                             "notes" -> NotesScreen(arabic)
                             "focus" -> FocusTimerScreen(arabic)
                             "mycards" -> MyFlashcardsScreen(arabic, pdfText)
+                            "languages" -> LanguageLearningScreen(arabic, Modifier.weight(1f))
+                            "resources" -> StudyResourcesScreen(arabic, Modifier.weight(1f))
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
+                        }
                         }
                         }
                     }
@@ -1232,6 +1247,28 @@ private fun HomeScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (St
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ToolTile(label("اختبر نفسك", "Self-test", arabic), Icons.Rounded.Quiz, Modifier.weight(1f)) { open("quiz") }
             ToolTile(label("خطة مذاكرة", "Study plan", arabic), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) { open("planner") }
+        }
+        GlassPanel(Modifier.fillMaxWidth().clickable { open("languages") }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Language, tint = Ice, contentDescription = null, modifier = Modifier.size(29.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(label("تعلم اللغات", "Language learning", arabic), color = White, fontWeight = FontWeight.Bold)
+                    Text(label("إنجليزي · فرنساوي · ألماني · عربي", "English · French · German · Arabic", arabic), color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth().clickable { open("resources") }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.MenuBook, tint = Ice, contentDescription = null, modifier = Modifier.size(27.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(label("مكتبة مواد الطلاب", "Student resources", arabic), color = White, fontWeight = FontWeight.Bold)
+                    Text(label("شارك مذكراتك وروابط المحاضرات بعد مراجعتها", "Share notes and lecture links after moderation", arabic), color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1468,6 +1505,38 @@ private fun ProgressScreen(
             }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("رادار الفجوات المعرفية", "Knowledge Gap Radar", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(label("الاستنتاجات مبنية على محاولاتك المحفوظة؛ المحاولات القليلة لا تكفي للحكم.",
+                "Insights use your saved attempts; a small sample is not enough for a firm conclusion.", arabic),
+                color = Muted, fontSize = 11.sp)
+            val radarInsights = KnowledgeGapRadar.analyze(topicPerformance).take(5)
+            if (radarInsights.isEmpty()) {
+                Text(label("ابدأ اختبارًا لتكوين أول خريطة للفجوات.", "Take a quiz to build your first topic radar.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            } else {
+                radarInsights.forEach { insight ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(insight.topic, modifier = Modifier.weight(1f),
+                                color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(when (insight.state) {
+                                TopicStudyState.REPEATED_MISCONCEPTION -> label("محتاج تأسيس", "Concept gap", arabic)
+                                TopicStudyState.NEEDS_REVIEW -> label("مراجعة", "Review", arabic)
+                                TopicStudyState.MASTERED_BY_ATTEMPTS -> label("أداء قوي حسب المحاولات", "Strong performance by attempts", arabic)
+                                TopicStudyState.NOT_STUDIED -> label("لم يُدرس", "Not studied", arabic)
+                            }, color = if (insight.state == TopicStudyState.REPEATED_MISCONCEPTION) Violet else Aqua,
+                                fontSize = 11.sp)
+                        }
+                        Text("${insight.accuracyPercent}% · ${insight.evidenceLabel}",
+                            color = Muted, fontSize = 10.sp)
+                        Text(label("الخطوة التالية: ", "Next step: ", arabic) + insight.suggestedAction,
+                            color = White.copy(alpha = .8f), fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet)
             Spacer(Modifier.height(8.dp))
             Text(label("تحليل نقاط القوة والضعف", "Strengths and weaknesses", arabic),
@@ -1687,6 +1756,13 @@ private fun QuizScreen(
     val question = questions[questionOrder[questionIndex]]
     val options = if (arabic) question.optionsArabic else question.optionsEnglish
     val correct = answer == question.correctIndex
+    val recoveredSource = if (checked && !correct && question.sourcePage == null) {
+        QuestionSourceRecovery.find(
+            if (arabic) question.questionArabic else question.questionEnglish,
+            if (arabic) question.explanationArabic else question.explanationEnglish,
+            sourceDocumentText
+        )
+    } else null
     ScreenColumn {
         Text(label(
             if (reviewingMissed) "مراجعة الأسئلة الغلط" else if (sourceQuizActive) "اختبار من ملفك" else "اختبار سريع · Biology",
@@ -1736,6 +1812,26 @@ private fun QuizScreen(
                 )
                 Text(if (arabic) question.explanationArabic else question.explanationEnglish,
                     color = Muted, fontSize = 13.sp)
+                if (!correct && question.sourcePage == null) {
+                    if (recoveredSource != null) {
+                        Divider(color = Color.White.copy(alpha = .14f))
+                        Text(label("مكان المعلومة في ملفك", "Related passage in your document", arabic),
+                            color = Aqua, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(label("صفحة ${recoveredSource.page}", "Page ${recoveredSource.page}", arabic),
+                            color = White, fontSize = 12.sp)
+                        Text(recoveredSource.excerpt, color = Muted, fontSize = 12.sp)
+                        Text(label("تطابق نصي تقريبي · ثقة المطابقة ${recoveredSource.confidence}٪",
+                            "Approximate text match · match score ${recoveredSource.confidence}%", arabic),
+                            color = Muted, fontSize = 10.sp)
+                        Text(label("راجع الفقرة ثم حاول شرح الفكرة بكلماتك.",
+                            "Review the passage, then explain the concept in your own words.", arabic),
+                            color = Aqua, fontSize = 11.sp)
+                    } else if (sourceDocumentText.isNotBlank()) {
+                        Text(label("لم أجد فقرة مرتبطة بدرجة كافية في ملفك؛ لن أخمّن رقم الصفحة.",
+                            "No sufficiently related passage was found in your document, so no page is guessed.", arabic),
+                            color = Muted, fontSize = 11.sp)
+                    }
+                }
             }
             Button(onClick = next, modifier = Modifier.fillMaxWidth()) {
                 Text(label(
@@ -1775,7 +1871,8 @@ private fun PlannerScreen(
     aiPlan: String,
     aiBusy: Boolean,
     aiError: String?,
-    onGenerateAiPlan: (String) -> Unit
+    onGenerateAiPlan: (String) -> Unit,
+    topicPerformance: Map<String, TopicPerformance> = emptyMap()
 ) {
     var newTask by remember { mutableStateOf("") }
     var planDays by remember { mutableStateOf("7") }
@@ -1870,7 +1967,7 @@ private fun PlannerScreen(
                         }) {
                             if (arabic) "الأولوية ومستوى الضعف لكل مهمة يجب أن يكونا من 1 إلى 5." else "Each task's priority and weakness must be from 1 to 5."
                         }
-                        val plan = StudyPlanEngine.build(
+                        val plan = AdaptiveStudyPlanEngine.build(
                             sourceTasks.map { task ->
                                 StudyTopic(
                                     task, topicMinutes!!,
@@ -1878,6 +1975,7 @@ private fun PlannerScreen(
                                     weakness = (taskWeaknesses[task] ?: "3").toInt()
                                 )
                             },
+                            topicPerformance,
                             days!!, dailyMinutes!!
                         )
                         require(plan.isNotEmpty()) {

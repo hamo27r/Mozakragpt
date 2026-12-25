@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <application android:name=".MozakraApplication" android:allowBackup="true" android:label="Mozakra" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:name=".MozakraApplication" android:allowBackup="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="Mozakra" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <receiver android:name=".StudyReminderReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".StudyReminderBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>

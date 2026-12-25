@@ -19,6 +19,14 @@ val hasReleaseSigning = listOf(
     releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
 ).all { !it.isNullOrBlank() }
 
+val debugStoreFile = providers.environmentVariable("MOZAKRA_DEBUG_STORE_FILE").orNull
+val debugStorePassword = providers.environmentVariable("MOZAKRA_DEBUG_STORE_PASSWORD").orNull
+val debugKeyAlias = providers.environmentVariable("MOZAKRA_DEBUG_KEY_ALIAS").orNull
+val debugKeyPassword = providers.environmentVariable("MOZAKRA_DEBUG_KEY_PASSWORD").orNull
+val hasStableDebugSigning = listOf(
+    debugStoreFile, debugStorePassword, debugKeyAlias, debugKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.mozakra.app"
     compileSdk = 35
@@ -39,6 +47,14 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     signingConfigs {
+        if (hasStableDebugSigning) {
+            create("ciDebug") {
+                storeFile = file(debugStoreFile!!)
+                storePassword = debugStorePassword
+                keyAlias = debugKeyAlias
+                keyPassword = debugKeyPassword
+            }
+        }
         create("release") {
             if (hasReleaseSigning) {
                 storeFile = file(releaseStoreFile!!)
@@ -49,6 +65,13 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            // CI uses one persistent test keystore when its credentials are configured.
+            // Without those secrets, Gradle's standard ephemeral-runner debug key remains in use.
+            if (hasStableDebugSigning) {
+                signingConfig = signingConfigs.getByName("ciDebug")
+            }
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (hasReleaseSigning) {

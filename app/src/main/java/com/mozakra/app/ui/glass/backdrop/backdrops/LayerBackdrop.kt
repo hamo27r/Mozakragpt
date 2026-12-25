@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,21 +41,42 @@ import com.mozakra.app.ui.glass.backdrop.internal.InverseLayerScope
 
 private val DefaultOnDraw: ContentDrawScope.() -> Unit = { drawContent() }
 
+/**
+ * A single backdrop capture is allowed in any compositional branch.
+ * Surfaces may sample that capture, but content already being captured cannot
+ * create another capture below it.
+ */
+const val MAX_BACKDROP_NESTING_DEPTH = 1
+
+val LocalBackdropNestingDepth = compositionLocalOf { 0 }
+
+internal fun canCaptureBackdropAtDepth(depth: Int): Boolean =
+    depth < MAX_BACKDROP_NESTING_DEPTH
+
+internal fun shouldUseFlatGlassAtDepth(depth: Int): Boolean =
+    depth > MAX_BACKDROP_NESTING_DEPTH
+
 @Composable
 fun rememberLayerBackdrop(
     graphicsLayer: GraphicsLayer = rememberGraphicsLayer(),
     onDraw: ContentDrawScope.() -> Unit = DefaultOnDraw
 ): LayerBackdrop {
-    return remember(graphicsLayer, onDraw) {
-        LayerBackdrop(graphicsLayer, onDraw)
+    val nestingDepth = LocalBackdropNestingDepth.current
+    return remember(graphicsLayer, onDraw, nestingDepth) {
+        LayerBackdrop(graphicsLayer, onDraw, nestingDepth)
     }
 }
 
 @Stable
 class LayerBackdrop internal constructor(
     val graphicsLayer: GraphicsLayer,
-    internal val onDraw: ContentDrawScope.() -> Unit
+    internal val onDraw: ContentDrawScope.() -> Unit,
+    internal val nestingDepth: Int
 ) : Backdrop {
+
+    internal val canRecord: Boolean
+        get() = canCaptureBackdropAtDepth(nestingDepth)
+
 
     override val isCoordinatesDependent: Boolean = true
 
