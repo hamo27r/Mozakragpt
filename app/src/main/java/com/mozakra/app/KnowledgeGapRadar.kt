@@ -2,13 +2,13 @@ package com.mozakra.app
 
 /**
  * Evidence-based topic state for the Knowledge Gap Radar.
- * These are study signals, not permanent ability labels.
+ * Mastery is based on attempt counts and accuracy only; this model has no recency signal.
  */
 internal enum class TopicStudyState {
     NOT_STUDIED,
     NEEDS_REVIEW,
     REPEATED_MISCONCEPTION,
-    RECENTLY_MASTERED
+    MASTERED_BY_ATTEMPTS
 }
 
 internal data class TopicRadarInsight(
@@ -31,7 +31,7 @@ internal object KnowledgeGapRadar {
                 val state = when {
                     attempts < 3 -> TopicStudyState.NEEDS_REVIEW
                     accuracy < 50 -> TopicStudyState.REPEATED_MISCONCEPTION
-                    accuracy >= 85 && attempts >= 5 -> TopicStudyState.RECENTLY_MASTERED
+                    accuracy >= 85 && attempts >= 5 -> TopicStudyState.MASTERED_BY_ATTEMPTS
                     else -> TopicStudyState.NEEDS_REVIEW
                 }
                 val evidence = when {
@@ -42,7 +42,7 @@ internal object KnowledgeGapRadar {
                     TopicStudyState.NOT_STUDIED -> "Start with a short diagnostic quiz."
                     TopicStudyState.NEEDS_REVIEW -> "Review the concept, then answer a few fresh questions."
                     TopicStudyState.REPEATED_MISCONCEPTION -> "Relearn the core idea and practice with explanations."
-                    TopicStudyState.RECENTLY_MASTERED -> "Schedule a spaced review to keep it fresh."
+                    TopicStudyState.MASTERED_BY_ATTEMPTS -> "Schedule a spaced review to keep it fresh."
                 }
                 TopicRadarInsight(topic, state, accuracy, attempts, evidence, action)
             }
@@ -50,7 +50,7 @@ internal object KnowledgeGapRadar {
                 when (it.state) {
                     TopicStudyState.REPEATED_MISCONCEPTION -> 0
                     TopicStudyState.NEEDS_REVIEW -> 1
-                    TopicStudyState.RECENTLY_MASTERED -> 2
+                    TopicStudyState.MASTERED_BY_ATTEMPTS -> 2
                     TopicStudyState.NOT_STUDIED -> 3
                 }
             }.thenBy { it.accuracyPercent }.thenBy { it.topic })
