@@ -20,6 +20,8 @@ class StudyResourceClientTest {
         assertFalse(StudyResourceClient.safeSourceUrl("https://user:pass@example.org/file") != null)
         assertFalse(StudyResourceClient.safeSourceUrl("https://example.org/" + "x".repeat(2048)) != null)
         assertFalse(StudyResourceClient.safeSourceUrl("http://example.org/file") != null)
+        assertFalse(StudyResourceClient.safeSourceUrl("https://:bad/path") != null)
+        assertFalse(StudyResourceClient.safeSourceUrl("https://?missing-host") != null)
     }
 
     @Test fun safeSourceUrlAcceptsUppercaseHttpsAndValidHost() {
