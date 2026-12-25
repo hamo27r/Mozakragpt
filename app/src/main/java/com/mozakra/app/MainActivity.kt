@@ -4,6 +4,7 @@ import com.mozakra.app.ui.glass.LiquidGlassSurface
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalGlassReducedTransparency
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
+import com.mozakra.app.ui.glass.backdrop.backdrops.LocalBackdropNestingDepth
 import com.mozakra.app.ui.glass.material.GlassRole
 import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
@@ -625,17 +626,24 @@ private fun MozakraApp() {
             }
             Box(Modifier.fillMaxSize().background(Night)) {
                 Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
-                    AmbientBackdrop()
+                    CompositionLocalProvider(LocalBackdropNestingDepth provides 1) {
+                        AmbientBackdrop()
+                    }
                 }
+                // Page surfaces sample the independent ambient capture, never the page
+                // capture that is currently recording their own RenderNodes.
                 CompositionLocalProvider(
-                    LocalLiquidGlassBackdrop provides pageBackdrop
+                    LocalLiquidGlassBackdrop provides glassBackdrop
                 ) {
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
                     bottomBar = {
                         if (mainTab) {
-                            CompositionLocalProvider(LocalLiquidGlassBackdrop provides pageBackdrop) {
+                            CompositionLocalProvider(
+                                LocalLiquidGlassBackdrop provides pageBackdrop,
+                                LocalBackdropNestingDepth provides 1
+                            ) {
                                 FloatingNavigation(route, arabic) { route = it }
                             }
                         }
@@ -646,6 +654,7 @@ private fun MozakraApp() {
                             .padding(bottom = insets.calculateBottomPadding())
                             .layerBackdrop(pageBackdrop)
                     ) {
+                        CompositionLocalProvider(LocalBackdropNestingDepth provides 1) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
                             GlassPanel(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1016,6 +1025,7 @@ private fun MozakraApp() {
                             "resources" -> StudyResourcesScreen(arabic, Modifier.weight(1f))
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
+                        }
                         }
                         }
                     }
