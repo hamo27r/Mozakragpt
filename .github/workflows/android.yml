@@ -14,6 +14,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      MOZAKRA_DEBUG_KEYSTORE_BASE64: ${{ secrets.MOZAKRA_DEBUG_KEYSTORE_BASE64 }}
+      MOZAKRA_DEBUG_STORE_PASSWORD: ${{ secrets.MOZAKRA_DEBUG_STORE_PASSWORD }}
+      MOZAKRA_DEBUG_KEY_ALIAS: ${{ secrets.MOZAKRA_DEBUG_KEY_ALIAS }}
+      MOZAKRA_DEBUG_KEY_PASSWORD: ${{ secrets.MOZAKRA_DEBUG_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,6 +28,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+      - name: Configure persistent debug signing key when available
+        shell: bash
+        run: |
+          if [[ -n "${MOZAKRA_DEBUG_KEYSTORE_BASE64}" && -n "${MOZAKRA_DEBUG_STORE_PASSWORD}" && -n "${MOZAKRA_DEBUG_KEY_ALIAS}" && -n "${MOZAKRA_DEBUG_KEY_PASSWORD}" ]]; then
+            printf '%s' "$MOZAKRA_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mozakragpt-debug.jks"
+            echo "MOZAKRA_DEBUG_STORE_FILE=$RUNNER_TEMP/mozakragpt-debug.jks" >> "$GITHUB_ENV"
+            echo "Persistent CI debug signing key configured."
+          else
+            echo "::warning::Persistent debug signing secrets are not configured; this run will use the runner-generated debug key."
+          fi
       - name: Run Android checks
         run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest lintDebug assembleDebug
       - name: Upload debug APK and Android test reports
