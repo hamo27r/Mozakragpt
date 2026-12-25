@@ -1,7 +1,6 @@
 package com.mozakra.app
 
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StudyResourceClientTest {
@@ -27,9 +26,12 @@ class StudyResourceClientTest {
     }
 
     @Test fun rejectsUrlsWithEmbeddedCredentialsOrExcessiveLength() {
-        assertFalse(runCatching {
-            StudyResourceClient.validate(valid("https://student:password@example.org/file"))
-        }.isSuccess)
+        listOf(
+            "https://student:password@example.org/file",
+            "HTTPS://student:password@example.org/file"
+        ).forEach { url ->
+            assertFalse(runCatching { StudyResourceClient.validate(valid(url)) }.isSuccess)
+        }
         assertFalse(runCatching {
             StudyResourceClient.validate(valid("https://example.org/" + "a".repeat(2048)))
         }.isSuccess)
