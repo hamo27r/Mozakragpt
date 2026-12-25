@@ -670,6 +670,7 @@ private fun MozakraApp() {
                                             "notes" -> label("ملاحظاتي", "My notes", arabic)
                                             "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
                                             "mycards" -> label("بطاقاتي", "My flashcards", arabic)
+                                            "languages" -> label("تعلم اللغات", "Language learning", arabic)
                                             "profile" -> label("حسابي", "My account", arabic)
                                             else -> "Mozakra"
                                         },
@@ -1010,6 +1011,7 @@ private fun MozakraApp() {
                             "notes" -> NotesScreen(arabic)
                             "focus" -> FocusTimerScreen(arabic)
                             "mycards" -> MyFlashcardsScreen(arabic, pdfText)
+                            "languages" -> LanguageLearningScreen(arabic, Modifier.weight(1f))
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
@@ -1233,6 +1235,17 @@ private fun HomeScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (St
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ToolTile(label("اختبر نفسك", "Self-test", arabic), Icons.Rounded.Quiz, Modifier.weight(1f)) { open("quiz") }
             ToolTile(label("خطة مذاكرة", "Study plan", arabic), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) { open("planner") }
+        }
+        GlassPanel(Modifier.fillMaxWidth().clickable { open("languages") }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Language, tint = Ice, contentDescription = null, modifier = Modifier.size(29.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(label("تعلم اللغات", "Language learning", arabic), color = White, fontWeight = FontWeight.Bold)
+                    Text(label("إنجليزي · فرنساوي · ألماني · عربي", "English · French · German · Arabic", arabic), color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
+            }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
