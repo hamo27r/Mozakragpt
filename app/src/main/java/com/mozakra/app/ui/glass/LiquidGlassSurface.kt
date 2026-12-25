@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
+import com.mozakra.app.ui.glass.backdrop.backdrops.LocalBackdropNestingDepth
+import com.mozakra.app.ui.glass.backdrop.backdrops.MAX_BACKDROP_NESTING_DEPTH
 import com.mozakra.app.ui.glass.backdrop.drawBackdrop
 import com.mozakra.app.ui.glass.backdrop.isRenderEffectSupported
 import com.mozakra.app.ui.glass.backdrop.isRuntimeShaderSupported
@@ -80,6 +82,7 @@ fun LiquidGlassSurface(
     val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance, intensity)
     val lightAngle = rememberGlassLightAngle(enabled = dockMaterial)
     val backdrop = LocalLiquidGlassBackdrop.current
+    val backdropNestingDepth = LocalBackdropNestingDepth.current
     val context = LocalContext.current
     // Keep the full optical pipeline on capable devices, but honour platform and power limits.
     // This also makes the material's documented Flat/Blur/Full tiers affect the live renderer.
@@ -89,13 +92,18 @@ fun LiquidGlassSurface(
     val activityManager = remember(context) {
         context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     }
-    val glassTier = GlassMaterial.tier(
-        blur = isRenderEffectSupported(),
-        refraction = isRuntimeShaderSupported(),
-        batterySaver = powerManager?.isPowerSaveMode == true,
-        reduceTransparency = LocalGlassReducedTransparency.current,
-        lowRam = activityManager?.isLowRamDevice == true
-    )
+    val glassTier = if (backdropNestingDepth > MAX_BACKDROP_NESTING_DEPTH) {
+        // Beyond the one permitted capture level, avoid adding another GPU render pass.
+        GlassTier.Flat
+    } else {
+        GlassMaterial.tier(
+            blur = isRenderEffectSupported(),
+            refraction = isRuntimeShaderSupported(),
+            batterySaver = powerManager?.isPowerSaveMode == true,
+            reduceTransparency = LocalGlassReducedTransparency.current,
+            lowRam = activityManager?.isLowRamDevice == true
+        )
+    }
     val capturedGlass = if (backdrop != null && glassTier != GlassTier.Flat) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
