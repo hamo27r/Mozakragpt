@@ -671,6 +671,7 @@ private fun MozakraApp() {
                                             "focus" -> label("مؤقت التركيز", "Focus timer", arabic)
                                             "mycards" -> label("بطاقاتي", "My flashcards", arabic)
                                             "languages" -> label("تعلم اللغات", "Language learning", arabic)
+                                            "resources" -> label("مكتبة مواد الطلاب", "Student resources", arabic)
                                             "profile" -> label("حسابي", "My account", arabic)
                                             else -> "Mozakra"
                                         },
@@ -1012,6 +1013,7 @@ private fun MozakraApp() {
                             "focus" -> FocusTimerScreen(arabic)
                             "mycards" -> MyFlashcardsScreen(arabic, pdfText)
                             "languages" -> LanguageLearningScreen(arabic, Modifier.weight(1f))
+                            "resources" -> StudyResourcesScreen(arabic, Modifier.weight(1f))
                             "profile" -> ProfileScreen(arabic)
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
@@ -1243,6 +1245,17 @@ private fun HomeScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (St
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(label("تعلم اللغات", "Language learning", arabic), color = White, fontWeight = FontWeight.Bold)
                     Text(label("إنجليزي · فرنساوي · ألماني · عربي", "English · French · German · Arabic", arabic), color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth().clickable { open("resources") }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.MenuBook, tint = Ice, contentDescription = null, modifier = Modifier.size(27.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(label("مكتبة مواد الطلاب", "Student resources", arabic), color = White, fontWeight = FontWeight.Bold)
+                    Text(label("شارك مذكراتك وروابط المحاضرات بعد مراجعتها", "Share notes and lecture links after moderation", arabic), color = Muted, fontSize = 12.sp)
                 }
                 Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
             }
