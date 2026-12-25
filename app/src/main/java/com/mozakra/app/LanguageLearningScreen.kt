@@ -161,6 +161,12 @@ fun LanguageLearningScreen(arabicUi: Boolean, modifier: Modifier = Modifier) {
         }
 
         activeLesson?.let { lesson ->
+            val questions = remember(lesson.id) { LanguageQuizEngine.buildQuestions(lesson) }
+            var quizIndex by remember(lesson.id) { mutableIntStateOf(0) }
+            var selectedAnswer by remember(lesson.id) { mutableStateOf<String?>(null) }
+            var answerChecked by remember(lesson.id) { mutableStateOf(false) }
+            val question = questions.getOrNull(quizIndex)
+
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), content = {
                 Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     Text(if (ar) lesson.titleArabic else lesson.titleEnglish,
@@ -173,16 +179,71 @@ fun LanguageLearningScreen(arabicUi: Boolean, modifier: Modifier = Modifier) {
                             Text(meaning, color = LanguageIce, fontSize = 13.sp)
                         }
                     }
-                    Button(onClick = {
-                        completedIds = completedIds + lesson.id
-                        prefs.edit().putStringSet("completed_lessons", completedIds).apply()
-                        activeLesson = null
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (lesson.id in completedIds) {
-                            if (ar) "تم إكمال الدرس" else "Lesson completed"
-                        } else {
-                            if (ar) "إكمال الدرس" else "Complete lesson"
-                        })
+
+                    HorizontalDivider(color = Color.White.copy(alpha = .14f))
+                    Text(if (ar) "اختبر فهمك" else "Check your understanding",
+                        color = LanguageWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    if (question != null) {
+                        Text(
+                            (if (ar) "السؤال " else "Question ") + "${quizIndex + 1} / ${questions.size}",
+                            color = LanguageIce, fontSize = 12.sp
+                        )
+                        Text(
+                            if (ar) "اختر المعنى الصحيح:" else "Choose the correct meaning:",
+                            color = LanguageMuted, fontSize = 13.sp
+                        )
+                        Text(question.prompt, color = LanguageWhite, fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold)
+                        question.choices.forEach { choice ->
+                            FilterChip(
+                                selected = selectedAnswer == choice,
+                                onClick = { if (!answerChecked) selectedAnswer = choice },
+                                enabled = !answerChecked,
+                                label = { Text(choice) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (answerChecked) {
+                            val correct = LanguageQuizEngine.isCorrect(question, selectedAnswer)
+                            Text(
+                                if (correct) {
+                                    if (ar) "إجابة صحيحة ✓" else "Correct answer ✓"
+                                } else {
+                                    (if (ar) "الإجابة الصحيحة: " else "Correct answer: ") + question.correctAnswer
+                                },
+                                color = if (correct) Color(0xFF78E2C0) else Color(0xFFFFB1A8),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(question.explanation, color = LanguageMuted, fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = {
+                                if (!answerChecked) {
+                                    answerChecked = true
+                                } else if (quizIndex < questions.lastIndex) {
+                                    quizIndex += 1
+                                    selectedAnswer = null
+                                    answerChecked = false
+                                } else {
+                                    completedIds = completedIds + lesson.id
+                                    prefs.edit().putStringSet("completed_lessons", completedIds).apply()
+                                    activeLesson = null
+                                }
+                            },
+                            enabled = answerChecked || selectedAnswer != null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when {
+                                    !answerChecked -> if (ar) "تحقق من الإجابة" else "Check answer"
+                                    quizIndex < questions.lastIndex -> if (ar) "السؤال التالي" else "Next question"
+                                    else -> if (ar) "إكمال الدرس" else "Complete lesson"
+                                }
+                            )
+                        }
+                    } else {
+                        Text(if (ar) "لا توجد أسئلة لهذا الدرس بعد." else "No quiz questions are available for this lesson yet.",
+                            color = LanguageMuted)
                     }
                 }
             })
