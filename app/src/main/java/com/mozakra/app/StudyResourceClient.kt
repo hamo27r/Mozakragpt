@@ -58,9 +58,16 @@ internal object StudyResourceClient {
         require(submission.academicYear.trim().length in 1..80) { "الفرقة الدراسية غير صالحة." }
         require(submission.subject.trim().length in 2..160) { "اسم المادة غير صالح." }
         require(submission.languageCode.matches(Regex("[a-z]{2}(-[A-Z]{2})?"))) { "رمز اللغة غير صالح." }
-        val uri = runCatching { java.net.URI(submission.sourceUrl.trim()) }.getOrNull()
-        require(uri != null && uri.scheme == "https" && !uri.host.isNullOrBlank()) {
-            "استخدم رابط HTTPS مباشرًا وآمنًا للمادة."
+        val cleanUrl = submission.sourceUrl.trim()
+        require(cleanUrl.length <= 2048) { "رابط المادة أطول من الحد المسموح." }
+        val uri = runCatching { java.net.URI(cleanUrl) }.getOrNull()
+        require(
+            uri != null &&
+                uri.scheme.equals("https", ignoreCase = true) &&
+                !uri.host.isNullOrBlank() &&
+                uri.rawUserInfo.isNullOrBlank()
+        ) {
+            "استخدم رابط HTTPS صالحًا دون بيانات دخول مضمّنة."
         }
     }
 
