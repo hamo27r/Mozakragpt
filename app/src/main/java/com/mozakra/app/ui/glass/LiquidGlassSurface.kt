@@ -24,7 +24,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
 import com.mozakra.app.ui.glass.backdrop.backdrops.LocalBackdropNestingDepth
-import com.mozakra.app.ui.glass.backdrop.backdrops.MAX_BACKDROP_NESTING_DEPTH
+import com.mozakra.app.ui.glass.backdrop.backdrops.shouldUseFlatGlassAtDepth
 import com.mozakra.app.ui.glass.backdrop.drawBackdrop
 import com.mozakra.app.ui.glass.backdrop.isRenderEffectSupported
 import com.mozakra.app.ui.glass.backdrop.isRuntimeShaderSupported
@@ -92,7 +92,7 @@ fun LiquidGlassSurface(
     val activityManager = remember(context) {
         context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     }
-    val glassTier = if (backdropNestingDepth > MAX_BACKDROP_NESTING_DEPTH) {
+    val glassTier = if (shouldUseFlatGlassAtDepth(backdropNestingDepth)) {
         // Beyond the one permitted capture level, avoid adding another GPU render pass.
         GlassTier.Flat
     } else {
