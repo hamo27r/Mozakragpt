@@ -23,6 +23,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
     var description by remember { mutableStateOf("") }
     var university by remember { mutableStateOf("Alexandria University") }
     var faculty by remember { mutableStateOf("Faculty of Medicine") }
+    var program by remember { mutableStateOf("") }
     var year by remember { mutableStateOf("First year") }
     var subject by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
@@ -51,8 +52,8 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
         Text(if (arabic) "مكتبة مواد الطلاب" else "Student resource library",
             color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text(
-            if (arabic) "شارك رابطًا لمادة دراسية. كل مشاركة تدخل المراجعة أولًا ولا تظهر للطلاب قبل الموافقة."
-            else "Share a study resource link. Every submission is reviewed before it becomes visible to students.",
+            if (arabic) "شارك رابطًا آمنًا (HTTPS) لمادة دراسية، وحدد الجامعة والكلية والبرنامج والفرقة. المشاركة تُراجع قبل نشرها."
+            else "Share an HTTPS study link and identify its university, faculty, program and year. Submissions are reviewed before publication.",
             color = Color(0xFFAAB7CC), fontSize = 13.sp
         )
         @Composable fun field(value: String, onValue: (String) -> Unit, label: String, singleLine: Boolean = true) {
@@ -66,6 +67,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
         field(description, { description = it }, if (arabic) "وصف مختصر" else "Short description", false)
         field(university, { university = it }, if (arabic) "الجامعة" else "University")
         field(faculty, { faculty = it }, if (arabic) "الكلية" else "Faculty")
+        field(program, { program = it }, if (arabic) "البرنامج الدراسي (اختياري)" else "Program (optional)")
         field(year, { year = it }, if (arabic) "الفرقة الدراسية" else "Academic year")
         field(subject, { subject = it }, if (arabic) "المادة" else "Subject")
         field(url, { url = it }, if (arabic) "رابط HTTPS للمادة" else "HTTPS resource link")
@@ -92,7 +94,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
                     message = null
                     val submission = StudyResourceSubmission(
                         title, description, kind, university, faculty,
-                        academicYear = year, subject = subject, sourceUrl = url
+                        program = program, academicYear = year, subject = subject, sourceUrl = url
                     )
                     runCatching { StudyResourceClient.submit(context, submission) }
                         .onSuccess {
@@ -127,7 +129,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
                     busy = true
                     message = null
                     runCatching {
-                        StudyResourceClient.approvedCatalog(context, university, faculty, year, subject)
+                        StudyResourceClient.approvedCatalog(context, university, faculty, program, year, subject)
                     }.onSuccess { catalog = it }
                         .onFailure { message = it.localizedMessage ?: "Could not load approved resources." }
                     busy = false
