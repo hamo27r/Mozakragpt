@@ -28,6 +28,18 @@ class LanguageLearningEngineTest {
         assertEquals(100, LanguageLearningCatalog.progress(english, english.map { it.id }.toSet()))
     }
 
+    @Test fun arabicHasSeparateNativeAndNonNativeTracks() {
+        val native = LanguageLearningCatalog.lessons(
+            LearningLanguage.ARABIC, LanguageLevel.A1, ArabicLearningTrack.NATIVE
+        )
+        val nonNative = LanguageLearningCatalog.lessons(
+            LearningLanguage.ARABIC, LanguageLevel.A1, ArabicLearningTrack.NON_NATIVE
+        )
+        assertTrue(native.isNotEmpty())
+        assertTrue(nonNative.isNotEmpty())
+        assertTrue(native.none { it.id in nonNative.map(LanguageLesson::id) })
+    }
+
     @Test fun unavailableLevelsHaveNoLessonsYet() {
         assertTrue(LanguageLearningCatalog.lessons(LearningLanguage.GERMAN, LanguageLevel.B1).isEmpty())
     }
