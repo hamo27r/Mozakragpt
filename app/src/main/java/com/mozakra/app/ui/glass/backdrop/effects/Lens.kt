@@ -38,6 +38,7 @@ fun BackdropEffectScope.lens(
         padding = (padding - refractionHeight).fastCoerceAtLeast(0f)
     }
 
+    try {
     val cornerRadii = cornerRadii
     val effect =
         if (cornerRadii != null) {
@@ -74,6 +75,10 @@ fun BackdropEffectScope.lens(
             throwUnsupportedSDFException()
         }
     effect(effect)
+    } catch (failure: RuntimeException) {
+        // Unsupported/broken AGSL implementations must degrade to an ordinary glass surface.
+        android.util.Log.w("MozakraGlass", "Refraction shader unavailable; skipping lens effect.", failure)
+    }
 }
 
 // Vendored change: support for io.github.kyant0:shapes' RoundedRectangularShape was
