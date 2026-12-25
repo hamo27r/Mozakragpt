@@ -108,4 +108,16 @@ with check (
 
 -- No client-side delete policy: moderation history and resource URLs are retained.
 revoke all on public.study_resources from anon;
-grant select, insert, update on public.study_resources to authenticated;
+grant select on public.study_resources to authenticated;
+
+-- Use column-level privileges so contributors cannot forge moderation state,
+-- reviewer notes, ownership, counters, timestamps, or public share metadata.
+revoke insert, update on public.study_resources from authenticated;
+grant insert (
+    owner_id, title, description, resource_kind, university, faculty, program,
+    academic_year, subject, language_code, storage_path, source_url, status
+) on public.study_resources to authenticated;
+grant update (
+    title, description, resource_kind, university, faculty, program,
+    academic_year, subject, language_code, storage_path, source_url
+) on public.study_resources to authenticated;
