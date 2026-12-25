@@ -1719,6 +1719,13 @@ private fun QuizScreen(
     val question = questions[questionOrder[questionIndex]]
     val options = if (arabic) question.optionsArabic else question.optionsEnglish
     val correct = answer == question.correctIndex
+    val recoveredSource = if (checked && !correct && question.sourcePage == null) {
+        QuestionSourceRecovery.find(
+            if (arabic) question.questionArabic else question.questionEnglish,
+            if (arabic) question.explanationArabic else question.explanationEnglish,
+            sourceDocumentText
+        )
+    } else null
     ScreenColumn {
         Text(label(
             if (reviewingMissed) "مراجعة الأسئلة الغلط" else if (sourceQuizActive) "اختبار من ملفك" else "اختبار سريع · Biology",
@@ -1768,6 +1775,26 @@ private fun QuizScreen(
                 )
                 Text(if (arabic) question.explanationArabic else question.explanationEnglish,
                     color = Muted, fontSize = 13.sp)
+                if (!correct && question.sourcePage == null) {
+                    if (recoveredSource != null) {
+                        Divider(color = Color.White.copy(alpha = .14f))
+                        Text(label("مكان المعلومة في ملفك", "Related passage in your document", arabic),
+                            color = Aqua, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(label("صفحة ${recoveredSource.page}", "Page ${recoveredSource.page}", arabic),
+                            color = White, fontSize = 12.sp)
+                        Text(recoveredSource.excerpt, color = Muted, fontSize = 12.sp)
+                        Text(label("تطابق نصي تقريبي · ثقة المطابقة ${recoveredSource.confidence}٪",
+                            "Approximate text match · match score ${recoveredSource.confidence}%", arabic),
+                            color = Muted, fontSize = 10.sp)
+                        Text(label("راجع الفقرة ثم حاول شرح الفكرة بكلماتك.",
+                            "Review the passage, then explain the concept in your own words.", arabic),
+                            color = Aqua, fontSize = 11.sp)
+                    } else if (sourceDocumentText.isNotBlank()) {
+                        Text(label("لم أجد فقرة مرتبطة بدرجة كافية في ملفك؛ لن أخمّن رقم الصفحة.",
+                            "No sufficiently related passage was found in your document, so no page is guessed.", arabic),
+                            color = Muted, fontSize = 11.sp)
+                    }
+                }
             }
             Button(onClick = next, modifier = Modifier.fillMaxWidth()) {
                 Text(label(
