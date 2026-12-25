@@ -29,7 +29,7 @@ create table if not exists public.study_resources (
         source_url is null or (
             char_length(source_url) <= 2048
             and source_url ~* '^https://'
-            and source_url !~ '^https://[^/]*@'
+            and source_url !~* '^https://[^/]*@'
         )
     )
 );
@@ -63,21 +63,18 @@ for each row execute function public.set_study_resource_updated_at();
 
 alter table public.study_resources enable row level security;
 
--- Public catalog is limited to reviewed/approved material.
 drop policy if exists "Approved study resources are readable" on public.study_resources;
 create policy "Approved study resources are readable"
 on public.study_resources for select
 to authenticated
 using (status = 'approved');
 
--- Contributors can see their own submissions, including moderation outcomes.
 drop policy if exists "Contributors can read their own resources" on public.study_resources;
 create policy "Contributors can read their own resources"
 on public.study_resources for select
 to authenticated
 using (owner_id = (select auth.uid()));
 
--- New contributions always enter moderation; clients cannot self-publish.
 drop policy if exists "Authenticated users can submit resources" on public.study_resources;
 create policy "Authenticated users can submit resources"
 on public.study_resources for insert
@@ -99,8 +96,6 @@ with check (
 revoke all on public.study_resources from anon;
 grant select on public.study_resources to authenticated;
 
--- Use column-level privileges so contributors cannot forge moderation state,
--- reviewer notes, ownership, counters, timestamps, or public share metadata.
 revoke insert, update on public.study_resources from authenticated;
 grant insert (
     owner_id, title, description, resource_kind, university, faculty, program,
