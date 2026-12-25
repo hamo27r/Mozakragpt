@@ -27,7 +27,13 @@ import com.mozakra.app.ui.glass.backdrop.internal.recordLayer
 fun Modifier.layerBackdrop(
     backdrop: LayerBackdrop,
     frozen: () -> Boolean = { false }
-): Modifier = this then LayerBackdropElement(backdrop, frozen)
+): Modifier = if (backdrop.canRecord) {
+    this then LayerBackdropElement(backdrop, frozen)
+} else {
+    // A nested capture would make the source RenderNode sample its own descendants.
+    // Keep the subtree visible; it can still use the parent backdrop as a sampler.
+    this
+}
 
 private class LayerBackdropElement(
     val backdrop: LayerBackdrop,
