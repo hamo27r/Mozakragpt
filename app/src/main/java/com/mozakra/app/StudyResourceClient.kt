@@ -125,6 +125,17 @@ internal object StudyResourceClient {
         parseRows(rows)
     }
 
+    internal fun safeSourceUrl(value: String): String? {
+        val candidate = value.trim()
+        if (candidate.length > 2048) return null
+        val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return null
+        return candidate.takeIf {
+            uri.scheme.equals("https", ignoreCase = true) &&
+                !uri.host.isNullOrBlank() &&
+                uri.rawUserInfo.isNullOrBlank()
+        }
+    }
+
     private fun parseRows(rows: JSONArray): List<StudyResource> = buildList {
         for (i in 0 until rows.length()) {
             val row = rows.optJSONObject(i) ?: continue
@@ -141,7 +152,7 @@ internal object StudyResourceClient {
                     academicYear = row.optString("academic_year"),
                     subject = row.optString("subject"),
                     languageCode = row.optString("language_code", "ar"),
-                    sourceUrl = row.optString("source_url").takeIf { it.startsWith("https://", ignoreCase = true) },
+                    sourceUrl = safeSourceUrl(row.optString("source_url")),
                     status = row.optString("status"),
                     moderationNote = row.optString("moderation_note"),
                     createdAt = row.optString("created_at")
