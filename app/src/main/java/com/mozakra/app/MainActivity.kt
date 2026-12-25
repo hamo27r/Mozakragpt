@@ -1468,6 +1468,38 @@ private fun ProgressScreen(
             }
         }
         GlassPanel(Modifier.fillMaxWidth()) {
+            Text(label("رادار الفجوات المعرفية", "Knowledge Gap Radar", arabic),
+                color = White, fontWeight = FontWeight.Bold)
+            Text(label("الاستنتاجات مبنية على محاولاتك المحفوظة؛ المحاولات القليلة لا تكفي للحكم.",
+                "Insights use your saved attempts; a small sample is not enough for a firm conclusion.", arabic),
+                color = Muted, fontSize = 11.sp)
+            val radarInsights = KnowledgeGapRadar.analyze(topicPerformance).take(5)
+            if (radarInsights.isEmpty()) {
+                Text(label("ابدأ اختبارًا لتكوين أول خريطة للفجوات.", "Take a quiz to build your first topic radar.", arabic),
+                    color = Muted, fontSize = 12.sp)
+            } else {
+                radarInsights.forEach { insight ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(insight.topic, modifier = Modifier.weight(1f),
+                                color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(when (insight.state) {
+                                TopicStudyState.REPEATED_MISCONCEPTION -> label("محتاج تأسيس", "Concept gap", arabic)
+                                TopicStudyState.NEEDS_REVIEW -> label("مراجعة", "Review", arabic)
+                                TopicStudyState.RECENTLY_MASTERED -> label("متقن مؤخرًا", "Recently mastered", arabic)
+                                TopicStudyState.NOT_STUDIED -> label("لم يُدرس", "Not studied", arabic)
+                            }, color = if (insight.state == TopicStudyState.REPEATED_MISCONCEPTION) Violet else Aqua,
+                                fontSize = 11.sp)
+                        }
+                        Text("${insight.accuracyPercent}% · ${insight.evidenceLabel}",
+                            color = Muted, fontSize = 10.sp)
+                        Text(label("الخطوة التالية: ", "Next step: ", arabic) + insight.suggestedAction,
+                            color = White.copy(alpha = .8f), fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        GlassPanel(Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.AutoAwesome, null, tint = Violet)
             Spacer(Modifier.height(8.dp))
             Text(label("تحليل نقاط القوة والضعف", "Strengths and weaknesses", arabic),
