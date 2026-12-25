@@ -11,6 +11,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
 import kotlinx.coroutines.launch
 
 @Composable
@@ -26,6 +28,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
     var url by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("lecture") }
     var resources by remember { mutableStateOf<List<StudyResource>>(emptyList()) }
+    var catalog by remember { mutableStateOf<List<StudyResource>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -108,6 +111,47 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
             Text(if (arabic) "تحديث مشاركاتي" else "Refresh my submissions")
         }
         message?.let { Text(it, color = Color(0xFF9CC4FF), fontSize = 13.sp) }
+        Text(if (arabic) "المواد المعتمدة" else "Approved resources",
+            color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    busy = true
+                    message = null
+                    runCatching {
+                        StudyResourceClient.approvedCatalog(context, university, faculty, year, subject)
+                    }.onSuccess { catalog = it }
+                        .onFailure { message = it.localizedMessage ?: "Could not load approved resources." }
+                    busy = false
+                }
+            },
+            enabled = !busy && subject.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (arabic) "عرض المواد المعتمدة للمادة" else "Browse approved resources") }
+        catalog.forEach { resource ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = .07f))
+            ) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(resource.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(resource.description, color = Color(0xFFAAB7CC), fontSize = 12.sp)
+                    resource.sourceUrl?.let { link ->
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                            }.onFailure {
+                                message = if (arabic) "تعذر فتح الرابط." else "Could not open this link."
+                            }
+                        }) { Text(if (arabic) "فتح المادة" else "Open resource") }
+                    }
+                }
+            }
+        }
+        if (catalog.isEmpty()) {
+            Text(if (arabic) "اضغط عرض المواد المعتمدة بعد إدخال المادة." else "Enter a subject and browse to see approved resources.",
+                color = Color(0xFFAAB7CC), fontSize = 12.sp)
+        }
         Text(if (arabic) "مشاركاتي" else "My submissions",
             color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         resources.forEach { resource ->
