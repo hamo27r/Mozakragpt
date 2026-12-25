@@ -32,15 +32,17 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    fun refresh() {
-        scope.launch {
-            busy = true
-            message = null
-            runCatching { StudyResourceClient.mySubmissions(context) }
-                .onSuccess { resources = it }
-                .onFailure { message = it.localizedMessage ?: "Could not load submissions." }
-            busy = false
-        }
+    suspend fun refreshSubmissions() {
+        message = null
+        runCatching { StudyResourceClient.mySubmissions(context) }
+            .onSuccess { resources = it }
+            .onFailure { message = it.localizedMessage ?: "Could not load submissions." }
+    }
+
+    LaunchedEffect(Unit) {
+        busy = true
+        refreshSubmissions()
+        busy = false
     }
 
     Column(
@@ -97,7 +99,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
                         .onSuccess {
                             message = if (arabic) "تم إرسال المادة للمراجعة. لن تظهر قبل الموافقة." else "Submitted for moderation. It will not be public until approved."
                             title = ""; description = ""; subject = ""; url = ""
-                            refresh()
+                            refreshSubmissions()
                         }
                         .onFailure { message = it.localizedMessage ?: "Submission failed." }
                     busy = false
@@ -107,7 +109,13 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (busy) if (arabic) "جارٍ الإرسال..." else "Submitting..." else if (arabic) "إرسال للمراجعة" else "Submit for review") }
 
-        OutlinedButton(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+        OutlinedButton(onClick = {
+            scope.launch {
+                busy = true
+                refreshSubmissions()
+                busy = false
+            }
+        }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
             Text(if (arabic) "تحديث مشاركاتي" else "Refresh my submissions")
         }
         message?.let { Text(it, color = Color(0xFF9CC4FF), fontSize = 13.sp) }
