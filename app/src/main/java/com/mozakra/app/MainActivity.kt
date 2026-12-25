@@ -858,6 +858,7 @@ private fun MozakraApp() {
                             )
                             "planner" -> PlannerScreen(
                                 arabic, plannerTasks, completedTasks,
+                                topicPerformance = topicPerformance,
                                 aiPlan = plannerAiPlan,
                                 aiBusy = plannerAiBusy,
                                 aiError = plannerAiError,
@@ -1834,7 +1835,8 @@ private fun PlannerScreen(
     aiPlan: String,
     aiBusy: Boolean,
     aiError: String?,
-    onGenerateAiPlan: (String) -> Unit
+    onGenerateAiPlan: (String) -> Unit,
+    topicPerformance: Map<String, TopicPerformance> = emptyMap()
 ) {
     var newTask by remember { mutableStateOf("") }
     var planDays by remember { mutableStateOf("7") }
@@ -1929,7 +1931,7 @@ private fun PlannerScreen(
                         }) {
                             if (arabic) "الأولوية ومستوى الضعف لكل مهمة يجب أن يكونا من 1 إلى 5." else "Each task's priority and weakness must be from 1 to 5."
                         }
-                        val plan = StudyPlanEngine.build(
+                        val plan = AdaptiveStudyPlanEngine.build(
                             sourceTasks.map { task ->
                                 StudyTopic(
                                     task, topicMinutes!!,
@@ -1937,6 +1939,7 @@ private fun PlannerScreen(
                                     weakness = (taskWeaknesses[task] ?: "3").toInt()
                                 )
                             },
+                            topicPerformance,
                             days!!, dailyMinutes!!
                         )
                         require(plan.isNotEmpty()) {
