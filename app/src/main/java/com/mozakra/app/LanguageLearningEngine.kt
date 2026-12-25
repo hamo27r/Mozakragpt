@@ -12,6 +12,11 @@ enum class LanguageLevel(val label: String) {
     B2("B2 · فوق المتوسط"), C1("C1 · متقدم"), C2("C2 · إتقان")
 }
 
+enum class ArabicLearningTrack(val titleArabic: String, val titleEnglish: String) {
+    NATIVE("العربية للناطقين بها", "Arabic for native speakers"),
+    NON_NATIVE("العربية لغير الناطقين بها", "Arabic for non-native speakers")
+}
+
 enum class LanguageSkill(val arabic: String, val english: String) {
     VOCABULARY("مفردات", "Vocabulary"),
     GRAMMAR("قواعد", "Grammar"),
@@ -31,6 +36,7 @@ data class LanguageLesson(
     val descriptionArabic: String,
     val descriptionEnglish: String,
     val examples: List<Pair<String, String>>,
+    val arabicTrack: ArabicLearningTrack? = null,
     val durationMinutes: Int = 8
 )
 
@@ -47,13 +53,22 @@ object LanguageLearningCatalog {
         lesson(LearningLanguage.GERMAN, LanguageSkill.VOCABULARY, "التحيات والتعارف", "Greetings and introductions", "تعلم التحيات وتقديم نفسك بالألمانية.", "Learn greetings and introduce yourself in German.", listOf("Hallo" to "مرحبًا", "Guten Morgen" to "صباح الخير", "Ich heiße Ahmed." to "اسمي أحمد.")),
         lesson(LearningLanguage.GERMAN, LanguageSkill.GRAMMAR, "الضمائر وفعل sein", "Pronouns and the verb sein", "استخدم الضمائر مع تصريف sein.", "Use pronouns with the verb sein.", listOf("Ich bin Student." to "أنا طالب.", "Du bist hier." to "أنت هنا.", "Sie ist müde." to "هي متعبة.")),
         lesson(LearningLanguage.GERMAN, LanguageSkill.CONVERSATION, "محادثة التعارف", "A first conversation", "تدرّب على الاسم والبلد والسؤال عن الحال.", "Practice names, countries and asking how someone is.", listOf("Wie heißt du?" to "ما اسمك؟", "Wie geht es dir?" to "كيف حالك؟", "Ich komme aus Ägypten." to "أنا من مصر.")),
-        lesson(LearningLanguage.ARABIC, LanguageSkill.VOCABULARY, "مفردات الحياة اليومية", "Everyday vocabulary", "مفردات أساسية من الحياة اليومية.", "Essential words for everyday life.", listOf("كتاب" to "Book", "مدرسة" to "School", "صديق" to "Friend")),
-        lesson(LearningLanguage.ARABIC, LanguageSkill.GRAMMAR, "الجملة الاسمية والفعلية", "Nominal and verbal sentences", "ميّز بين الجملة الاسمية والجملة الفعلية.", "Recognize nominal and verbal sentences.", listOf("الطالبُ مجتهدٌ." to "جملة اسمية تبدأ باسم.", "يقرأُ الطالبُ." to "جملة فعلية تبدأ بفعل.", "الجوُّ جميلٌ." to "جملة اسمية.")),
-        lesson(LearningLanguage.ARABIC, LanguageSkill.READING, "قراءة وفهم فقرة قصيرة", "Reading a short paragraph", "اقرأ فقرة قصيرة واستخرج الفكرة الرئيسية.", "Read a short paragraph and identify its main idea.", listOf("العلم نور." to "Knowledge is light.", "أحب القراءة كل يوم." to "I love reading every day.", "نتعلم لنفهم العالم." to "We learn to understand the world."))
+        lesson(LearningLanguage.ARABIC, LanguageSkill.VOCABULARY, "مفردات الحياة اليومية", "Everyday vocabulary", "مفردات أساسية من الحياة اليومية.", "Essential words for everyday life.", listOf("كتاب" to "Book", "مدرسة" to "School", "صديق" to "Friend"), ArabicLearningTrack.NATIVE),
+        lesson(LearningLanguage.ARABIC, LanguageSkill.GRAMMAR, "الجملة الاسمية والفعلية", "Nominal and verbal sentences", "ميّز بين الجملة الاسمية والجملة الفعلية.", "Recognize nominal and verbal sentences.", listOf("الطالبُ مجتهدٌ." to "جملة اسمية تبدأ باسم.", "يقرأُ الطالبُ." to "جملة فعلية تبدأ بفعل.", "الجوُّ جميلٌ." to "جملة اسمية."), ArabicLearningTrack.NATIVE),
+        lesson(LearningLanguage.ARABIC, LanguageSkill.READING, "قراءة وفهم فقرة قصيرة", "Reading a short paragraph", "اقرأ فقرة قصيرة واستخرج الفكرة الرئيسية.", "Read a short paragraph and identify its main idea.", listOf("العلم نور." to "Knowledge is light.", "أحب القراءة كل يوم." to "I love reading every day.", "نتعلم لنفهم العالم." to "We learn to understand the world."), ArabicLearningTrack.NATIVE),
+        lesson(LearningLanguage.ARABIC, LanguageSkill.VOCABULARY, "الحروف والتحيات", "Alphabet and greetings", "ابدأ بالحروف والتحيات والكلمات الأساسية.", "Start with letters, greetings and essential words.", listOf("ا" to "Alif", "ب" to "Baa", "مرحبًا" to "Hello", "شكرًا" to "Thank you"), ArabicLearningTrack.NON_NATIVE),
+        lesson(LearningLanguage.ARABIC, LanguageSkill.CONVERSATION, "التعارف باللغة العربية", "Introducing yourself in Arabic", "تعلم تقديم نفسك والسؤال عن الاسم.", "Learn to introduce yourself and ask for someone's name.", listOf("ما اسمك؟" to "What is your name?", "اسمي ..." to "My name is ...", "كيف حالك؟" to "How are you?"), ArabicLearningTrack.NON_NATIVE),
+        lesson(LearningLanguage.ARABIC, LanguageSkill.GRAMMAR, "الضمائر الأساسية", "Basic pronouns", "تعرف على الضمائر العربية الشائعة.", "Learn common Arabic pronouns.", listOf("أنا" to "I", "أنتَ / أنتِ" to "You", "هو / هي" to "He / She"), ArabicLearningTrack.NON_NATIVE)
     )
 
-    fun lessons(language: LearningLanguage, level: LanguageLevel): List<LanguageLesson> =
-        lessons.filter { it.language == language && it.level == level }
+    fun lessons(
+        language: LearningLanguage,
+        level: LanguageLevel,
+        arabicTrack: ArabicLearningTrack = ArabicLearningTrack.NATIVE
+    ): List<LanguageLesson> = lessons.filter {
+        it.language == language && it.level == level &&
+            (language != LearningLanguage.ARABIC || it.arabicTrack == arabicTrack)
+    }
 
     fun progress(lessons: List<LanguageLesson>, completedIds: Set<String>): Int {
         if (lessons.isEmpty()) return 0
@@ -63,12 +78,14 @@ object LanguageLearningCatalog {
     private fun lesson(
         language: LearningLanguage, skill: LanguageSkill,
         titleAr: String, titleEn: String, descAr: String, descEn: String,
-        examples: List<Pair<String, String>>
+        examples: List<Pair<String, String>>,
+        arabicTrack: ArabicLearningTrack? = null
     ) = LanguageLesson(
         id = "${language.code}_a1_${skill.name.lowercase()}",
         language = language, level = LanguageLevel.A1, skill = skill,
         titleArabic = titleAr, titleEnglish = titleEn,
         descriptionArabic = descAr, descriptionEnglish = descEn,
-        examples = examples
+        examples = examples,
+        arabicTrack = arabicTrack
     )
 }
