@@ -22,8 +22,10 @@ object LanguageQuizEngine {
         if (examples.size < 2) return emptyList()
 
         return examples.mapIndexed { index, (phrase, meaning) ->
-            val choices = (listOf(meaning) + examples.map { it.second }
-                .filter { it != meaning }.distinct().take(3))
+            val rawChoices = listOf(meaning) + examples.map { it.second }
+                .filter { it != meaning }.distinct().take(3)
+            val shift = (index + 1) % rawChoices.size
+            val choices = rawChoices.drop(shift) + rawChoices.take(shift)
             LanguageQuizQuestion(
                 id = "${lesson.id}_quiz_$index",
                 prompt = phrase,
