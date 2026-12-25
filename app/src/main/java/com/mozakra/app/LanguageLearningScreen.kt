@@ -36,7 +36,7 @@ fun LanguageLearningScreen(arabicUi: Boolean, modifier: Modifier = Modifier) {
         mutableStateOf(prefs.getStringSet("completed_lessons", emptySet()).orEmpty().toSet())
     }
     var activeLesson by remember { mutableStateOf<LanguageLesson?>(null) }
-    val lessons = remember(selectedLanguage, selectedLevel) {
+    val lessons = remember(selectedLanguage, selectedLevel, arabicTrack) {
         LanguageLearningCatalog.lessons(selectedLanguage, selectedLevel, arabicTrack)
     }
     val progress = LanguageLearningCatalog.progress(lessons, completedIds)
