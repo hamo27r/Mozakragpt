@@ -30,6 +30,7 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
     var kind by remember { mutableStateOf("lecture") }
     var resources by remember { mutableStateOf<List<StudyResource>>(emptyList()) }
     var catalog by remember { mutableStateOf<List<StudyResource>>(emptyList()) }
+    var catalogSearched by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -128,9 +129,10 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
                 scope.launch {
                     busy = true
                     message = null
+                    catalogSearched = false
                     runCatching {
                         StudyResourceClient.approvedCatalog(context, university, faculty, program, year, subject)
-                    }.onSuccess { catalog = it }
+                    }.onSuccess { catalog = it; catalogSearched = true }
                         .onFailure { message = it.localizedMessage ?: "Could not load approved resources." }
                     busy = false
                 }
@@ -159,8 +161,14 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
             }
         }
         if (catalog.isEmpty()) {
-            Text(if (arabic) "اضغط عرض المواد المعتمدة بعد إدخال المادة." else "Enter a subject and browse to see approved resources.",
-                color = Color(0xFFAAB7CC), fontSize = 12.sp)
+            Text(
+                if (catalogSearched) {
+                    if (arabic) "لا توجد مواد معتمدة مطابقة لهذه البيانات حاليًا." else "No approved resources match these academic filters yet."
+                } else {
+                    if (arabic) "أدخل المادة ثم اضغط عرض المواد المعتمدة." else "Enter a subject, then browse approved resources."
+                },
+                color = Color(0xFFAAB7CC), fontSize = 12.sp
+            )
         }
         Text(if (arabic) "مشاركاتي" else "My submissions",
             color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -171,12 +179,12 @@ internal fun StudyResourcesScreen(arabic: Boolean, modifier: Modifier = Modifier
             ) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(resource.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("${resource.subject} · ${resource.academicYear}", color = Color(0xFFAAB7CC), fontSize = 12.sp)
+                    Text("${resource.subject} · ${resource.academicYear}" + if (resource.program.isNotBlank()) " · ${resource.program}" else "", color = Color(0xFFAAB7CC), fontSize = 12.sp)
                     Text(
                         when (resource.status) {
                             "approved" -> if (arabic) "تمت الموافقة" else "Approved"
-                            "rejected" -> if (arabic) "مرفوضة" else "Rejected"
-                            "needs_changes" -> if (arabic) "تحتاج تعديلات" else "Needs changes"
+                            "rejected" -> if (arabic) "لم تتم الموافقة — يمكنك إرسال نسخة جديدة" else "Not approved — you may submit a new version"
+                            "needs_changes" -> if (arabic) "تحتاج تعديلات — أرسل نسخة جديدة بعد مراجعة الملاحظة" else "Changes requested — submit a new version after reviewing the note"
                             else -> if (arabic) "قيد المراجعة" else "Pending review"
                         },
                         color = if (resource.status == "approved") Color(0xFF78E2C0) else Color(0xFFFFD18A),
