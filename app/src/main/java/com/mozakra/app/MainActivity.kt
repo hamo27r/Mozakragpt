@@ -1,6 +1,7 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.ExhaleGlassCircleButton
 import com.mozakra.app.ui.glass.glassPlate
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalGlassReducedTransparency
@@ -665,7 +666,7 @@ private fun MozakraApp() {
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    IconButton(onClick = { route = "home" }) {
+                                    ExhaleGlassCircleButton(onClick = { route = "home" }, size = 40.dp) {
                                         Icon(Icons.Rounded.ArrowBack, null, tint = White)
                                     }
                                     Text(
