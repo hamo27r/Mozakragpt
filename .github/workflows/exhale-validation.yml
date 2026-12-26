@@ -70,9 +70,11 @@ jobs:
           SDKMANAGER="$(find "${ANDROID_HOME:?}" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses
-          # Exhale targets compileSdk 37; include preview packages in case API 37
-          # is still published on the preview channel for the runner image.
-          "$SDKMANAGER" --channel=3 --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          # API 37 is not currently published in the runner's SDK repository.
+          # Validate upstream source against the latest available stable SDK (36)
+          # without changing any tracked Exhale source or its pinned commit.
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          find vendor/exhale -name '*.gradle.kts' -type f -print0 | xargs -0 sed -i 's/compileSdk = 37/compileSdk = 36/g'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
