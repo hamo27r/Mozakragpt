@@ -1,6 +1,8 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.ExhaleGlassSettingsGroup
+import com.mozakra.app.ui.glass.ExhaleGlassSettingsItem
 import com.mozakra.app.ui.glass.ExhaleGlassDialog
 import com.mozakra.app.ui.glass.ExhaleGlassCircleButton
 import com.mozakra.app.ui.glass.glassPlate
@@ -4395,27 +4397,31 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 Text(label("مُعتّم", "Tinted", arabic), color = Muted, fontSize = 11.sp)
             }
         }
-        listOf(
-            Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
-                label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic)),
-            Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
-                label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
-            Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
-                label("بيانات المذاكرة محفوظة محليًا، ويمكنك ربط حساب الضيف ببريدك من صفحة الملف الشخصي، وإنشاء نسخة احتياطية سحابية يدويًا.", "Study data is stored locally. You can link your guest account to an email in Profile and create a manual cloud backup.", arabic)),
-            Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
-                label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
-        ).forEach { (icon, title, description) ->
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = Aqua)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(title, color = White, fontWeight = FontWeight.SemiBold)
-                        Text(description, color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
+        ExhaleGlassSettingsGroup(
+            title = label("معلومات وإعدادات إضافية", "More information", arabic),
+            items = listOf(
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.Notifications, null, tint = Aqua) },
+                    title = { Text(label("التنبيهات والتذكيرات", "Notifications and reminders", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic), color = Muted, fontSize = 12.sp) }
+                ),
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.Palette, null, tint = Aqua) },
+                    title = { Text(label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic), color = Muted, fontSize = 12.sp) }
+                ),
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.Security, null, tint = Aqua) },
+                    title = { Text(label("الخصوصية والأمان", "Privacy and security", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("بيانات المذاكرة محفوظة محليًا، ويمكنك ربط حساب الضيف ببريدك من صفحة الملف الشخصي، وإنشاء نسخة احتياطية سحابية يدويًا.", "Study data is stored locally. You can link your guest account to an email in Profile and create a manual cloud backup.", arabic), color = Muted, fontSize = 12.sp) }
+                ),
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.HelpOutline, null, tint = Aqua) },
+                    title = { Text(label("المساعدة والدعم", "Help and support", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic), color = Muted, fontSize = 12.sp) }
+                )
+            )
+        )
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تراخيص ومصادر مفتوحة", "Open-source licenses", arabic),
                 color = White, fontWeight = FontWeight.SemiBold)
