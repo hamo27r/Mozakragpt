@@ -88,13 +88,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Night = Color(0xFF070B16)
-private val Ice = Color(0xFF9CC4FF)
-private val Aqua = Color(0xFF75E4F4)
-private val Violet = Color(0xFFAA96FF)
-private val Mint = Color(0xFF78E2C0)
-private val Muted = Color(0xFFAAB7CC)
-private val White = Color(0xFFF5F8FF)
+private val Night = Color(0xFF020203) // near-void black, Vantablack-inspired screen base
+private val Ice = Color(0xFFFF303A) // signature red accent
+private val Aqua = Color(0xFFEDEDED) // monochrome secondary accent
+private val Violet = Color(0xFF7A0C14) // restrained deep-red glow
+private val Mint = Color(0xFFFF5961) // active/success highlight in the red family
+private val Muted = Color(0xFF929296)
+private val White = Color(0xFFF8F8F8)
 
 private fun label(ar: String, en: String, arabic: Boolean) = if (arabic) ar else en
 
@@ -607,7 +607,7 @@ private fun MozakraApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night)) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night, surface = Color(0xFF0A0A0C), onSurface = White)) {
         CompositionLocalProvider(
             LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
             LocalGlassIntensity provides glassIntensity,
@@ -1076,7 +1076,16 @@ private fun GlassPanel(
     materialRole: GlassRole = GlassRole.Pill,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    LiquidGlassSurface(modifier = modifier, materialRole = materialRole, content = content)
+    // Solid Obsidian Red surface: no blur, transparency, backdrop capture, or lens shader.
+    Column(
+        modifier = modifier
+            .shadow(8.dp, RoundedCornerShape(22.dp), clip = false)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF0A0A0C))
+            .border(1.dp, Color(0xFF29292D), RoundedCornerShape(22.dp))
+            .padding(18.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -1091,90 +1100,47 @@ private fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable Col
 
 @Composable
 private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (String) -> Unit) {
-    LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(25.dp),
-        contentPadding = 0.dp,
-        dockMaterial = true
+    NavigationBar(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .shadow(14.dp, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(0xFF080809))
+            .border(1.dp, Color(0xFF343438), RoundedCornerShape(28.dp)),
+        containerColor = Color(0xFF080809),
+        tonalElevation = 0.dp
     ) {
-        NavigationBar(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp
-        ) {
-            val entries = listOf(
-                Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
-                Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
-                Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
-                Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
-            )
-            entries.forEach { (key, icon, title) ->
-                val selected = route == key
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.12f else 1f,
-                    animationSpec = MotionTokens.tabPuck(),
-                    label = "exhale-tab-puck"
-                )
-                val lensVisibility by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = MotionTokens.tabPuck(),
-                    label = "exhale-tab-lens"
-                )
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onNavigate(key) },
-                    icon = {
-                        Box(
-                            modifier = Modifier.size(width = 48.dp, height = 38.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (lensVisibility > 0.01f) {
-                                LiquidGlassSurface(
-                                    modifier = Modifier
-                                        .size(width = 46.dp, height = 36.dp)
-                                        .graphicsLayer {
-                                            alpha = lensVisibility
-                                            val scale = 0.86f + 0.14f * lensVisibility
-                                            scaleX = scale
-                                            scaleY = scale
-                                        },
-                                    shape = RoundedCornerShape(18.dp),
-                                    contentPadding = 0.dp,
-                                    materialRole = GlassRole.Lens
-                                ) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            icon,
-                                            contentDescription = title,
-                                            tint = Ice,
-                                            modifier = Modifier.graphicsLayer {
-                                                scaleX = iconScale
-                                                scaleY = iconScale
-                                            }
-                                        )
-                                    }
-                                }
-                            } else {
-                                Icon(
-                                    icon,
-                                    contentDescription = title,
-                                    tint = Muted,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    label = { Text(title, fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Ice, selectedTextColor = Ice,
-                        indicatorColor = Color.Transparent,
-                        unselectedIconColor = Muted, unselectedTextColor = Muted
+        val entries = listOf(
+            Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
+            Triple("library", Icons.Rounded.MenuBook, label("الأدوات", "Tools", arabic)),
+            Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
+            Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
+        )
+        entries.forEach { (key, icon, title) ->
+            val selected = route == key
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onNavigate(key) },
+                icon = {
+                    Icon(
+                        icon,
+                        contentDescription = title,
+                        tint = if (selected) Ice else Muted,
+                        modifier = Modifier.size(if (selected) 25.dp else 22.dp)
                     )
+                },
+                label = {
+                    Text(title, color = if (selected) White else Muted, fontSize = 10.sp)
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = Color(0xFF3A090D),
+                    selectedIconColor = Ice,
+                    selectedTextColor = White,
+                    unselectedIconColor = Muted,
+                    unselectedTextColor = Muted
                 )
-            }
+            )
         }
     }
 }
