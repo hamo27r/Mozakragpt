@@ -1148,125 +1148,49 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
 @Composable
 private fun HomeScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (String) -> Unit) {
     ScreenColumn(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(label("أهلاً بيك 👋", "Welcome back 👋", arabic), color = Muted, fontSize = 14.sp)
-                Text(label("جاهز تحقق هدفك؟", "Ready for your next goal?", arabic),
-                    color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            }
-            Box(Modifier.size(48.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Ice.copy(.5f), Violet.copy(.42f))))
-                .border(1.dp, Color.White.copy(.35f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Person, null, tint = White)
-            }
-        }
+        Text("MOZAKRA / STUDY OS", color = Ice, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label("أهلاً بيك 👋", "Welcome back 👋", arabic), color = Muted, fontSize = 14.sp)
+        Text(label("ركّز. افهم. اتقدّم.", "Focus. Understand. Advance.", arabic),
+            color = White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(8.dp))
         GlassPanel(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(label("هدفك اليوم", "Today's goal", arabic), color = Muted, fontSize = 13.sp)
-                    Text(label("خطوة صغيرة كل يوم", "Small steps, every day", arabic),
-                        color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(label("ابدأ بمهمة واحدة وخلّي تقدمك يتسجل تلقائيًا", "Start with one task and let your progress track automatically", arabic),
-                        color = Muted, fontSize = 12.sp)
-                }
-                Box(Modifier.size(76.dp).clip(CircleShape)
-                    .background(Color.White.copy(.06f))
-                    .border(1.dp, Aqua.copy(.35f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Flag, null, tint = Aqua, modifier = Modifier.size(30.dp))
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label("كمّل مذاكرتك", "Continue learning", arabic),
-                color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(label("عرض الكل", "View all", arabic), color = Ice, fontSize = 12.sp,
-                modifier = Modifier.clickable { open("library") })
-        }
-        GlassPanel(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(17.dp))
-                    .background(Ice.copy(.16f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Biotech, null, tint = Ice, modifier = Modifier.size(27.dp))
-                }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Biochemistry", color = White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text("Carbohydrates · 35 min", color = Muted, fontSize = 12.sp)
-                }
-                Icon(Icons.Rounded.ChevronRight, null, tint = Ice)
-            }
-            Spacer(Modifier.height(15.dp))
+            Text(label("مساحتك الدراسية", "Your study space", arabic), color = Muted, fontSize = 12.sp)
+            Text(label("ابدأ من المكان اللي يناسبك.", "Start wherever you need today.", arabic),
+                color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(label("كل أدوات المذاكرة موجودة في تبويب الأدوات بالشريط السفلي، من غير زحمة على الرئيسية.",
+                "All study tools live in the Tools tab below, keeping Home focused and uncluttered.", arabic),
+                color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
             Button(onClick = { open("library") }, modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Ice.copy(.18f), contentColor = White)) {
-                Text(label("كمّل من حيث توقفت", "Continue studying", arabic))
+                colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Color.Black)) {
+                Icon(Icons.Rounded.GridView, null)
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Rounded.ArrowForward, null)
+                Text(label("افتح الأدوات", "Open study tools", arabic), fontWeight = FontWeight.Bold)
             }
         }
-        Text(label("أدوات المذاكرة", "Study tools", arabic), color = White,
-            fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ToolTile(label("اسأل ملفك", "Ask your PDF", arabic), Icons.Rounded.PictureAsPdf, Modifier.weight(1f)) { open("pdf") }
-            ToolTile(label("فلاش كارد", "Flashcards", arabic), Icons.Rounded.Style, Modifier.weight(1f)) { open("flashcards") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ToolTile(label("اختبر نفسك", "Self-test", arabic), Icons.Rounded.Quiz, Modifier.weight(1f)) { open("quiz") }
-            ToolTile(label("خطة مذاكرة", "Study plan", arabic), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) { open("planner") }
-        }
-        GlassPanel(Modifier.fillMaxWidth().clickable { open("languages") }) {
+        GlassPanel(Modifier.fillMaxWidth().clickable { open("progress") }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Language, tint = Ice, contentDescription = null, modifier = Modifier.size(29.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(label("تعلم اللغات", "Language learning", arabic), color = White, fontWeight = FontWeight.Bold)
-                    Text(label("إنجليزي · فرنساوي · ألماني · عربي", "English · French · German · Arabic", arabic), color = Muted, fontSize = 12.sp)
-                }
-                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
-            }
-        }
-        GlassPanel(Modifier.fillMaxWidth().clickable { open("resources") }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.MenuBook, tint = Ice, contentDescription = null, modifier = Modifier.size(27.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(label("مكتبة مواد الطلاب", "Student resources", arabic), color = White, fontWeight = FontWeight.Bold)
-                    Text(label("شارك مذكراتك وروابط المحاضرات بعد مراجعتها", "Share notes and lecture links after moderation", arabic), color = Muted, fontSize = 12.sp)
-                }
-                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
-            }
-        }
-        GlassPanel(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.AutoAwesome, tint = Violet, contentDescription = null, modifier = Modifier.size(27.dp))
-                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(label("Mozakra Intelligence", "Mozakra Intelligence", arabic),
-                        color = White, fontWeight = FontWeight.Bold)
-                    Text(label("مساعدك لتنظيم رحلة التعلم", "Your learning companion", arabic),
+                    Text(label("رحلة التقدم", "Your progress journey", arabic),
+                        color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(label("تابع إنجازك ودقة اختباراتك من تبويب إنجازي.",
+                        "Track study activity and quiz accuracy in Progress.", arabic),
                         color = Muted, fontSize = 12.sp)
                 }
-                Icon(Icons.Rounded.ChevronRight, tint = Ice, contentDescription = null)
-            }
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = { open("tutor") }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Violet.copy(.2f)),
-                shape = RoundedCornerShape(15.dp)) {
-                Text(label("افتح المعلم الذكي", "Open AI tutor", arabic), color = White)
+                Icon(Icons.Rounded.Insights, null, tint = Ice, modifier = Modifier.size(28.dp))
             }
         }
-        GlassPanel(Modifier.fillMaxWidth()) {
+        GlassPanel(Modifier.fillMaxWidth().clickable { open("settings") }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Groups, tint = Mint, contentDescription = null)
-                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(label("ذاكر مع مجتمعك", "Study with your community", arabic),
-                        color = White, fontWeight = FontWeight.SemiBold)
-                    Text(label("مجموعات وتحديات ومشاركة", "Groups, challenges and sharing", arabic),
+                    Text(label("مساحتك. طريقتك.", "Your space. Your way.", arabic),
+                        color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(label("خصص اللغة وتجربة التطبيق من الإعدادات.",
+                        "Customize language and app experience in Settings.", arabic),
                         color = Muted, fontSize = 12.sp)
                 }
-                Text(label("افتح", "Open", arabic), color = Ice,
-                    modifier = Modifier.clickable { open("groups") })
+                Icon(Icons.Rounded.Tune, null, tint = Ice, modifier = Modifier.size(28.dp))
             }
         }
     }
@@ -1301,6 +1225,29 @@ private fun LibraryScreen(
             color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text(label("محاضراتك المستوردة محفوظة محليًا ويمكنك فتحها مرة أخرى.", "Imported lectures are saved locally and can be reopened anytime.", arabic),
             color = Muted, fontSize = 13.sp)
+        Text(label("كل أدواتك في مكان واحد", "All your study tools in one place", arabic),
+            color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToolTile(label("اسأل ملفك", "Ask PDF", arabic), Icons.Rounded.PictureAsPdf, Modifier.weight(1f)) { openRoute("pdf") }
+            ToolTile(label("فلاش كارد", "Flashcards", arabic), Icons.Rounded.Style, Modifier.weight(1f)) { openRoute("flashcards") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToolTile(label("اختبار", "Quiz", arabic), Icons.Rounded.Quiz, Modifier.weight(1f)) { openRoute("quiz") }
+            ToolTile(label("خطة", "Planner", arabic), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) { openRoute("planner") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToolTile(label("المعلم الذكي", "AI tutor", arabic), Icons.Rounded.AutoAwesome, Modifier.weight(1f)) { openRoute("tutor") }
+            ToolTile(label("قارن محاضرتين", "Compare", arabic), Icons.Rounded.Compare, Modifier.weight(1f)) { openRoute("compare") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToolTile(label("ملاحظاتي", "Notes", arabic), Icons.Rounded.Notes, Modifier.weight(1f)) { openRoute("notes") }
+            ToolTile(label("تركيز", "Focus", arabic), Icons.Rounded.Timer, Modifier.weight(1f)) { openRoute("focus") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToolTile(label("تعلم اللغات", "Languages", arabic), Icons.Rounded.Language, Modifier.weight(1f)) { openRoute("languages") }
+            ToolTile(label("مجتمع المذاكرة", "Community", arabic), Icons.Rounded.Groups, Modifier.weight(1f)) { openRoute("groups") }
+        }
+        ToolTile(label("مكتبة مواد الطلاب", "Student resources", arabic), Icons.Rounded.MenuBook, Modifier.fillMaxWidth()) { openRoute("resources") }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
