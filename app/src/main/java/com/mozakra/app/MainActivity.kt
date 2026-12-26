@@ -2143,7 +2143,11 @@ private fun PlannerScreen(
                             color = White,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { onRemove(task) }) {
+                        ExhaleGlassCircleButton(
+                            onClick = { onRemove(task) },
+                            size = 34.dp,
+                            fallbackColor = Color.White.copy(alpha = 0.07f)
+                        ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = label("حذف المهمة", "Delete task", arabic),
                                 tint = Muted)
                         }
