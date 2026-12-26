@@ -60,7 +60,7 @@ fun ExhaleGlassDialog(
                 },
             shape = RoundedCornerShape(30.dp),
             contentPadding = 20.dp,
-            materialRole = GlassRole.Pill,
+            materialRole = GlassRole.Menu,
             behindColor = androidx.compose.ui.graphics.Color(0xFF182338)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
