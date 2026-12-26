@@ -38,13 +38,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Exhale Android SDK components
         run: |
-          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-          yes | sdkmanager --licenses
+          SDKMANAGER="$(find "${ANDROID_HOME:?}" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
