@@ -3858,7 +3858,7 @@ private fun NotesScreen(arabic: Boolean) {
                             Icon(Icons.Rounded.Edit,
                                 contentDescription = label("تعديل", "Edit", arabic), tint = Aqua)
                         }
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, note.title)
