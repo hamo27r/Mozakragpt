@@ -1,9 +1,9 @@
 name: Android Build
 on:
   push:
-    branches: [ "main", "feature/liquid-glass-foundation" ]
+    branches: [ "main", "feature/liquid-glass-foundation", "feature/obsidian-red-ui" ]
   pull_request:
-    branches: [ "main", "feature/liquid-glass-foundation" ]
+    branches: [ "main", "feature/liquid-glass-foundation", "feature/community-content-sharing" ]
   workflow_dispatch:
 permissions:
   contents: read
