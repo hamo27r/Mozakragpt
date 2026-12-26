@@ -1,0 +1,3 @@
+[submodule "vendor/exhale"]
+	path = vendor/exhale
+	url = https://github.com/ozyern/exhale.git
