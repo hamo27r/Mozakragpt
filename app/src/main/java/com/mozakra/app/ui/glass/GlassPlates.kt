@@ -24,6 +24,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -172,6 +173,7 @@ fun GlassPlatesHost(
                                         neck = 1f,
                                     )
                                 }
+                                .clip(plate.shape)
                                 .drawWithContent {
                                     drawContent()
                                     drawLayer(plate.content)
