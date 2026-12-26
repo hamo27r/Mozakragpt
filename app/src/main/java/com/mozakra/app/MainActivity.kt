@@ -1080,24 +1080,69 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
             Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
             Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
         )
-        entries.forEach { (key, icon, title) ->
+        entries.forEachIndexed { index, (key, icon, title) ->
             val selected = route == key
+            var tapPulse by remember(key) { mutableStateOf(false) }
+            val iconScale by animateFloatAsState(
+                targetValue = if (tapPulse) 1.28f else if (selected) 1.10f else 1f,
+                animationSpec = tween(
+                    durationMillis = if (tapPulse) 120 else 220,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                ),
+                label = "dock-icon-scale-$key"
+            )
+            val iconRotation by animateFloatAsState(
+                targetValue = when {
+                    !tapPulse -> 0f
+                    index == 0 -> -12f
+                    index == 1 -> 14f
+                    index == 2 -> 180f
+                    else -> 22f
+                },
+                animationSpec = tween(durationMillis = 260),
+                label = "dock-icon-rotation-$key"
+            )
+            LaunchedEffect(tapPulse) {
+                if (tapPulse) {
+                    delay(190)
+                    tapPulse = false
+                }
+            }
             NavigationBarItem(
                 selected = selected,
-                onClick = { onNavigate(key) },
+                onClick = {
+                    tapPulse = true
+                    onNavigate(key)
+                },
                 icon = {
-                    Icon(
-                        icon,
-                        contentDescription = title,
-                        tint = if (selected) Ice else Muted,
-                        modifier = Modifier.size(if (selected) 25.dp else 22.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp)) {
+                        if (selected) {
+                            Box(
+                                Modifier.size(32.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF3A090D))
+                                    .border(1.dp, Color(0x66FF303A), RoundedCornerShape(12.dp))
+                            )
+                        }
+                        Icon(
+                            icon,
+                            contentDescription = title,
+                            tint = if (selected || tapPulse) Ice else Muted,
+                            modifier = Modifier
+                                .size(if (selected) 23.dp else 21.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                    rotationZ = iconRotation
+                                }
+                        )
+                    }
                 },
                 label = {
                     Text(title, color = if (selected) White else Muted, fontSize = 10.sp)
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = Color(0xFF3A090D),
+                    indicatorColor = Color.Transparent,
                     selectedIconColor = Ice,
                     selectedTextColor = White,
                     unselectedIconColor = Muted,
