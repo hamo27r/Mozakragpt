@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mozakra.app.ui.glass.material.GlassRole
 
 /**
  * A centered Exhale-style modal: glass card, soft spring entrance, clear title/body/action hierarchy.
