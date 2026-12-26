@@ -666,15 +666,37 @@ private fun MozakraApp() {
                         AnimatedContent(
                             targetState = route,
                             transitionSpec = {
-                                if (initialState in setOf("home", "library", "progress", "settings") &&
-                                    targetState in setOf("home", "library", "progress", "settings")) {
+                                val mainTabs = setOf("home", "library", "progress", "settings")
+                                if (initialState in mainTabs && targetState in mainTabs) {
                                     androidx.compose.animation.EnterTransition.None togetherWith
                                         androidx.compose.animation.ExitTransition.None
                                 } else {
-                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                    when (targetState) {
+                                        "library", "planner", "focus" ->
+                                            (fadeIn(tween(220)) + androidx.compose.animation.slideInVertically(
+                                                animationSpec = tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                                                initialOffsetY = { it / 5 }
+                                            )) togetherWith fadeOut(tween(130))
+                                        "progress", "quiz", "stats" ->
+                                            (fadeIn(tween(240)) + androidx.compose.animation.scaleIn(
+                                                initialScale = 0.94f,
+                                                animationSpec = tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                            )) togetherWith androidx.compose.animation.scaleOut(
+                                                targetScale = 1.02f, animationSpec = tween(150)
+                                            )
+                                        "settings", "profile" ->
+                                            (fadeIn(tween(200)) + androidx.compose.animation.slideInHorizontally(
+                                                animationSpec = tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                                                initialOffsetX = { it / 4 }
+                                            )) togetherWith fadeOut(tween(130))
+                                        else ->
+                                            (fadeIn(tween(210)) + androidx.compose.animation.slideInVertically(
+                                                animationSpec = tween(260), initialOffsetY = { it / 12 }
+                                            )) togetherWith fadeOut(tween(140))
+                                    }
                                 }
                             },
-                            label = "exhale-page-transition"
+                            label = "obsidian-red-page-transitions"
                         ) { destination ->
                         when (destination) {
                             "home" -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
