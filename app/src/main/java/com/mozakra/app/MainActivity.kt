@@ -3871,7 +3871,7 @@ private fun NotesScreen(arabic: Boolean) {
                             Icon(Icons.Rounded.Share,
                                 contentDescription = label("مشاركة", "Share", arabic), tint = Mint)
                         }
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             persist(notes.filterIndexed { i, _ -> i != index })
                             if (editingIndex == index) clearEditor()
                             else if (editingIndex > index) editingIndex -= 1
