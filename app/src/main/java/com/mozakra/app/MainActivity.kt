@@ -3850,11 +3850,11 @@ private fun NotesScreen(arabic: Boolean) {
                         Text(note.title.ifBlank { label("بدون عنوان", "Untitled", arabic) },
                             color = White, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f))
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             title = note.title
                             body = note.body
                             editingIndex = index
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.Edit,
                                 contentDescription = label("تعديل", "Edit", arabic), tint = Aqua)
                         }
@@ -3867,7 +3867,7 @@ private fun NotesScreen(arabic: Boolean) {
                             context.startActivity(Intent.createChooser(
                                 shareIntent, label("مشاركة الملاحظة", "Share note", arabic)
                             ))
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.Share,
                                 contentDescription = label("مشاركة", "Share", arabic), tint = Mint)
                         }
@@ -3875,7 +3875,7 @@ private fun NotesScreen(arabic: Boolean) {
                             persist(notes.filterIndexed { i, _ -> i != index })
                             if (editingIndex == index) clearEditor()
                             else if (editingIndex > index) editingIndex -= 1
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.Delete,
                                 contentDescription = label("حذف", "Delete", arabic), tint = Muted)
                         }
