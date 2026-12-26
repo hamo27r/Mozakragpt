@@ -8,14 +8,11 @@ package com.mozakra.app.ui.glass
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.composed
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -25,23 +22,27 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.localBoundingBoxOf
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
+import com.mozakra.app.ui.glass.material.GlassRole
+import androidx.compose.ui.geometry.Rect
+import kotlin.math.roundToInt
 
 /**
- * Registry for glass controls that must be drawn above a clean, non-glass page capture.
- * Controls keep their normal layout and touch targets; only their drawing is replayed by the host.
+ * Registers glass controls so their pixels are excluded from the page capture and replayed
+ * above it. Layout and touch targets remain at their original positions.
  */
 @Stable
 class GlassPlates {
@@ -49,10 +50,10 @@ class GlassPlates {
     internal var origin: LayoutCoordinates? = null
 
     @Stable
-    internal class Plate(val content: androidx.compose.ui.graphics.layer.GraphicsLayer) {
-        var rect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
-        var shape: Shape by mutableStateOf(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-        var role: GlassRole by mutableStateOf(GlassRole.Pill)
+    internal class Plate(val content: GraphicsLayer) {
+        var rect by mutableStateOf(Rect.Zero)
+        var shape: Shape by mutableStateOf(androidx.compose.ui.graphics.RectangleShape)
+        var role by mutableStateOf(GlassRole.Pill)
         var alpha: () -> Float by mutableStateOf({ 1f })
         var lit: () -> Float by mutableStateOf({ 0f })
     }
@@ -61,7 +62,7 @@ class GlassPlates {
 val LocalGlassPlates = staticCompositionLocalOf<GlassPlates?> { null }
 val LocalGlassPlateFade = staticCompositionLocalOf<() -> Float> { { 1f } }
 
-/** Combines a parent transition fade with a child fade without forcing draw-time recomposition. */
+/** Combines an ancestor transition fade with a child fade for the separately drawn plate. */
 @Composable
 fun withGlassPlateFade(fade: () -> Float): () -> Float {
     val parent = LocalGlassPlateFade.current
@@ -70,17 +71,15 @@ fun withGlassPlateFade(fade: () -> Float): () -> Float {
 }
 
 /**
- * Registers this control with [GlassPlatesHost]. Without a registry, it remains an ordinary
- * in-place control and is not hidden.
+ * Marks a control for drawing above the page capture. With no GlassPlates provider this modifier
+ * is a no-op, so ordinary screens keep their existing rendering.
  */
 fun Modifier.glassPlate(
     shape: Shape,
     role: GlassRole = GlassRole.Pill,
     lit: () -> Float = { 0f },
 ): Modifier = composed {
-    val plates = LocalGlassPlates.current
-    if (plates == null) return@composed this
-
+    val plates = LocalGlassPlates.current ?: return@composed this
     val content = rememberGraphicsLayer()
     val fade = LocalGlassPlateFade.current
     val plate = remember(content) { GlassPlates.Plate(content) }
@@ -102,37 +101,42 @@ fun Modifier.glassPlate(
             }
         }
         .drawWithContent {
-            // Keep the page recording free of glass and replay this control above it.
+            // Deliberately do not draw here: the host replays this layer above the glass.
             content.record { this@drawWithContent.drawContent() }
         }
 }
 
-/**
- * Place this after the page content in the same full-screen Box. The supplied backdrop must be
- * the page capture that excludes registered glass controls.
- */
+/** Draws the glass surface and then the registered control content at its original bounds. */
 @Composable
 fun GlassPlatesHost(
     plates: GlassPlates,
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
     CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdrop) {
-      Box(modifier.fillMaxSize().onPlaced { plates.origin = it }) {
-        for (plate in plates.plates) {
-            key(plate) {
-                val rect = plate.rect
-                if (!rect.isEmpty) {
-                    val x = with(density) { rect.left.toDp() }
-                    val y = with(density) { rect.top.toDp() }
-                    val width = with(density) { rect.width.toDp() }
-                    val height = with(density) { rect.height.toDp() }
-                    Box(Modifier.offset(x, y).size(width, height).graphicsLayer { alpha = plate.alpha().coerceIn(0f, 1f) }) {
+        Box(modifier.fillMaxSize().onPlaced { plates.origin = it }) {
+            for (plate in plates.plates) {
+                key(plate) {
+                    Box(
+                        Modifier
+                            .layout { measurable, constraints ->
+                                val rect = plate.rect
+                                val width = rect.width.roundToInt().coerceAtLeast(0)
+                                val height = rect.height.roundToInt().coerceAtLeast(0)
+                                val placeable = measurable.measure(Constraints.fixed(width, height))
+                                layout(constraints.maxWidth, constraints.maxHeight) {
+                                    placeable.place(rect.left.roundToInt(), rect.top.roundToInt())
+                                }
+                            }
+                            .graphicsLayer {
+                                alpha = plate.alpha().coerceIn(0f, 1f)
+                                if (plate.rect.isEmpty) alpha = 0f
+                            }
+                    ) {
                         LiquidGlassSurface(
                             modifier = Modifier.fillMaxSize(),
                             shape = plate.shape,
-                            contentPadding = 0.dp,
+                            contentPadding = androidx.compose.ui.unit.dp(0f),
                             materialRole = plate.role,
                         ) {
                             Box(
@@ -147,11 +151,10 @@ fun GlassPlatesHost(
                 }
             }
         }
-      }
     }
 }
 
-/** Wrap page content and draw registered glass plates above it. */
+/** Wraps page content and places registered glass plates above it. */
 @Composable
 fun GlassPlatesLayout(
     plates: GlassPlates,
