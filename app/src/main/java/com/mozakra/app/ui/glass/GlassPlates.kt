@@ -37,7 +37,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
-import kotlin.math.roundToInt
 
 /**
  * Registry for glass controls that must be drawn above a clean, non-glass page capture.
@@ -118,7 +117,8 @@ fun GlassPlatesHost(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    Box(modifier.fillMaxSize().onPlaced { plates.origin = it }) {
+    CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdrop) {
+      Box(modifier.fillMaxSize().onPlaced { plates.origin = it }) {
         for (plate in plates.plates) {
             key(plate) {
                 val rect = plate.rect
@@ -146,6 +146,7 @@ fun GlassPlatesHost(
                 }
             }
         }
+      }
     }
 }
 
