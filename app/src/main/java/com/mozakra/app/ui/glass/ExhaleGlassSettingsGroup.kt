@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 data class ExhaleGlassSettingsItem(
     val title: @Composable () -> Unit,
@@ -47,7 +48,7 @@ fun ExhaleGlassSettingsGroup(
             Text(
                 text = it,
                 color = Color(0xFF9BAAC1),
-                fontSize = androidx.compose.ui.unit.TextUnit.Unspecified,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp)
             )
         }
