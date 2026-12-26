@@ -1,0 +1,110 @@
+name: Exhale upstream validation
+
+on:
+  push:
+    branches:
+      - feature/exhale-brina-glass-integration
+    paths:
+      - ".github/workflows/exhale-validation.yml"
+      - ".gitmodules"
+      - "vendor/**"
+      - "app/src/main/**"
+      - "app/build.gradle.kts"
+  pull_request:
+    branches:
+      - feature/community-content-sharing
+    paths:
+      - ".github/workflows/exhale-validation.yml"
+      - ".gitmodules"
+      - "vendor/**"
+      - "app/src/main/**"
+      - "app/build.gradle.kts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exhale-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-android-checks:
+    name: Verify Mozakragpt host app remains buildable
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout Mozakragpt
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Run existing host Android checks
+        run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest lintDebug assembleDebug
+
+      - name: Upload tested Mozakragpt debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mozakragpt-exhale-integration-debug-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: error
+          retention-days: 14
+
+  exhale-standalone-build:
+    name: Validate pinned Exhale source (SDK 37 build gated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Mozakragpt and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Exhale Android SDK components
+        run: |
+          SDKMANAGER="$(find "${ANDROID_HOME:?}" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          # Exhale and several resolved AndroidX/Compose dependencies require API 37.
+          # Runner repositories currently expose API 36 only; do not mutate the pinned source
+          # to pretend a build against API 36 is valid. Keep source/pin verification active.
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify pinned upstream checkout
+        working-directory: vendor/exhale
+        run: |
+          test "$(git rev-parse HEAD)" = "bfdfbde11bc79460a463ce59e2c8cf151359db07"
+          test -f gradlew
+          chmod +x gradlew
+
+      - name: Record standalone build SDK gate
+        working-directory: vendor/exhale
+        run: |
+          echo "Pinned Exhale source is intact and verified."
+          echo "Standalone Android build is blocked until API 37 platform SDK is available in runner SDK repositories."
+          echo "No compileSdk downgrade or upstream source mutation is applied."

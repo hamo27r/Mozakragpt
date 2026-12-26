@@ -1,7 +1,7 @@
 name: Android Build
 on:
   push:
-    branches: [ "main", "feature/liquid-glass-foundation" ]
+    branches: [ "main", "feature/liquid-glass-foundation", "feature/exhale-brina-glass-integration" ]
   pull_request:
     branches: [ "main", "feature/liquid-glass-foundation" ]
   workflow_dispatch:

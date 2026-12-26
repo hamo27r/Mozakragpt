@@ -1,6 +1,13 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.navigation.LiquidMorphNavigation
+import com.mozakra.app.ui.glass.ExhaleGlassPageSheet
+import com.mozakra.app.ui.glass.ExhaleGlassSettingsGroup
+import com.mozakra.app.ui.glass.ExhaleGlassSettingsItem
+import com.mozakra.app.ui.glass.ExhaleGlassDialog
+import com.mozakra.app.ui.glass.ExhaleGlassCircleButton
+import com.mozakra.app.ui.glass.glassPlate
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalGlassReducedTransparency
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
@@ -664,7 +671,7 @@ private fun MozakraApp() {
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    IconButton(onClick = { route = "home" }) {
+                                    ExhaleGlassCircleButton(onClick = { route = "home" }, size = 40.dp) {
                                         Icon(Icons.Rounded.ArrowBack, null, tint = White)
                                     }
                                     Text(
@@ -1091,91 +1098,65 @@ private fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable Col
 
 @Composable
 private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (String) -> Unit) {
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val plates = remember { com.mozakra.app.ui.glass.GlassPlates() }
+    val dockModifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+
+    if (backdrop != null) {
+        com.mozakra.app.ui.glass.GlassPlatesLayout(
+            plates = plates,
+            backdrop = backdrop,
+            modifier = dockModifier
+        ) {
+            FloatingNavigationSurface(
+                route = route,
+                arabic = arabic,
+                onNavigate = onNavigate,
+                modifier = Modifier.fillMaxWidth(),
+                useGlassPlates = true
+            )
+        }
+    } else {
+        FloatingNavigationSurface(
+            route = route,
+            arabic = arabic,
+            onNavigate = onNavigate,
+            modifier = dockModifier,
+            useGlassPlates = false
+        )
+    }
+}
+
+@Composable
+@Suppress("UNUSED_PARAMETER")
+private fun FloatingNavigationSurface(
+    route: String,
+    arabic: Boolean,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier,
+    useGlassPlates: Boolean
+) {
     LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(25.dp),
         contentPadding = 0.dp,
         dockMaterial = true
     ) {
-        NavigationBar(
+        val entries = listOf(
+            Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
+            Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
+            Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
+            Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
+        )
+        LiquidMorphNavigation(
+            route = route,
+            entries = entries,
+            onNavigate = onNavigate,
             modifier = Modifier.fillMaxWidth(),
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp
-        ) {
-            val entries = listOf(
-                Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
-                Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
-                Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
-                Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
-            )
-            entries.forEach { (key, icon, title) ->
-                val selected = route == key
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.12f else 1f,
-                    animationSpec = MotionTokens.tabPuck(),
-                    label = "exhale-tab-puck"
-                )
-                val lensVisibility by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = MotionTokens.tabPuck(),
-                    label = "exhale-tab-lens"
-                )
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onNavigate(key) },
-                    icon = {
-                        Box(
-                            modifier = Modifier.size(width = 48.dp, height = 38.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (lensVisibility > 0.01f) {
-                                LiquidGlassSurface(
-                                    modifier = Modifier
-                                        .size(width = 46.dp, height = 36.dp)
-                                        .graphicsLayer {
-                                            alpha = lensVisibility
-                                            val scale = 0.86f + 0.14f * lensVisibility
-                                            scaleX = scale
-                                            scaleY = scale
-                                        },
-                                    shape = RoundedCornerShape(18.dp),
-                                    contentPadding = 0.dp,
-                                    materialRole = GlassRole.Lens
-                                ) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            icon,
-                                            contentDescription = title,
-                                            tint = Ice,
-                                            modifier = Modifier.graphicsLayer {
-                                                scaleX = iconScale
-                                                scaleY = iconScale
-                                            }
-                                        )
-                                    }
-                                }
-                            } else {
-                                Icon(
-                                    icon,
-                                    contentDescription = title,
-                                    tint = Muted,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    label = { Text(title, fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Ice, selectedTextColor = Ice,
-                        indicatorColor = Color.Transparent,
-                        unselectedIconColor = Muted, unselectedTextColor = Muted
-                    )
-                )
-            }
-        }
+            selectedTint = Ice,
+            idleTint = Muted,
+            labelTint = Muted
+        )
     }
 }
 
@@ -1402,7 +1383,7 @@ private fun LibraryScreen(
                             Text(label("اضغط لفتح المحاضرة", "Tap to open lecture", arabic),
                                 color = Ice, fontSize = 11.sp)
                         }
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             if (LocalLectureLibrary.delete(context, lecture.id)) {
                                 lectures.remove(lecture)
                             } else {
@@ -1412,7 +1393,7 @@ private fun LibraryScreen(
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.DeleteOutline,
                                 contentDescription = label("حذف", "Delete", arabic), tint = Muted)
                         }
@@ -2080,7 +2061,11 @@ private fun PlannerScreen(
                             color = White,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { onRemove(task) }) {
+                        ExhaleGlassCircleButton(
+                            onClick = { onRemove(task) },
+                            size = 34.dp,
+                            fallbackColor = Color.White.copy(alpha = 0.07f)
+                        ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = label("حذف المهمة", "Delete task", arabic),
                                 tint = Muted)
                         }
@@ -3361,7 +3346,11 @@ private fun GroupsScreen(arabic: Boolean) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    IconButton(onClick = { selectedGroup = null }) {
+                    ExhaleGlassCircleButton(
+                        onClick = { selectedGroup = null },
+                        size = 36.dp,
+                        fallbackColor = Color.White.copy(alpha = 0.08f)
+                    ) {
                         Icon(Icons.Rounded.Close, contentDescription = label("إغلاق", "Close", arabic), tint = Muted)
                     }
                 }
@@ -3466,7 +3455,7 @@ private fun GroupsScreen(arabic: Boolean) {
         }
 
         reportTarget?.let { post ->
-            AlertDialog(
+            ExhaleGlassDialog(
                 onDismissRequest = { if (!reportBusy) reportTarget = null },
                 title = { Text(label("الإبلاغ عن منشور", "Report post", arabic)) },
                 text = {
@@ -3787,15 +3776,15 @@ private fun NotesScreen(arabic: Boolean) {
                         Text(note.title.ifBlank { label("بدون عنوان", "Untitled", arabic) },
                             color = White, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f))
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             title = note.title
                             body = note.body
                             editingIndex = index
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.Edit,
                                 contentDescription = label("تعديل", "Edit", arabic), tint = Aqua)
                         }
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, note.title)
@@ -3804,15 +3793,15 @@ private fun NotesScreen(arabic: Boolean) {
                             context.startActivity(Intent.createChooser(
                                 shareIntent, label("مشاركة الملاحظة", "Share note", arabic)
                             ))
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.Share,
                                 contentDescription = label("مشاركة", "Share", arabic), tint = Mint)
                         }
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             persist(notes.filterIndexed { i, _ -> i != index })
                             if (editingIndex == index) clearEditor()
                             else if (editingIndex > index) editingIndex -= 1
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.Delete,
                                 contentDescription = label("حذف", "Delete", arabic), tint = Muted)
                         }
@@ -4107,7 +4096,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
     }
 
     pendingBackup?.let { backup ->
-        AlertDialog(
+        ExhaleGlassDialog(
             onDismissRequest = { pendingBackup = null },
             title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore", arabic)) },
             text = {
@@ -4249,6 +4238,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
                            setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit,
                            reduceGlassTransparency: Boolean, setReduceGlassTransparency: (Boolean) -> Unit) {
+    var showLicenseSheet by remember { mutableStateOf(false) }
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
@@ -4323,28 +4313,32 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 Text(label("مُعتّم", "Tinted", arabic), color = Muted, fontSize = 11.sp)
             }
         }
-        listOf(
-            Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
-                label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic)),
-            Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
-                label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
-            Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
-                label("بيانات المذاكرة محفوظة محليًا، ويمكنك ربط حساب الضيف ببريدك من صفحة الملف الشخصي، وإنشاء نسخة احتياطية سحابية يدويًا.", "Study data is stored locally. You can link your guest account to an email in Profile and create a manual cloud backup.", arabic)),
-            Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
-                label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic))
-        ).forEach { (icon, title, description) ->
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = Aqua)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(title, color = White, fontWeight = FontWeight.SemiBold)
-                        Text(description, color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-        GlassPanel(Modifier.fillMaxWidth()) {
+        ExhaleGlassSettingsGroup(
+            title = label("معلومات وإعدادات إضافية", "More information", arabic),
+            items = listOf(
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.Notifications, null, tint = Aqua) },
+                    title = { Text(label("التنبيهات والتذكيرات", "Notifications and reminders", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic), color = Muted, fontSize = 12.sp) }
+                ),
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.Palette, null, tint = Aqua) },
+                    title = { Text(label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic), color = Muted, fontSize = 12.sp) }
+                ),
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.Security, null, tint = Aqua) },
+                    title = { Text(label("الخصوصية والأمان", "Privacy and security", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("بيانات المذاكرة محفوظة محليًا، ويمكنك ربط حساب الضيف ببريدك من صفحة الملف الشخصي، وإنشاء نسخة احتياطية سحابية يدويًا.", "Study data is stored locally. You can link your guest account to an email in Profile and create a manual cloud backup.", arabic), color = Muted, fontSize = 12.sp) }
+                ),
+                ExhaleGlassSettingsItem(
+                    leading = { Icon(Icons.Rounded.HelpOutline, null, tint = Aqua) },
+                    title = { Text(label("المساعدة والدعم", "Help and support", arabic), color = White, fontWeight = FontWeight.SemiBold) },
+                    description = { Text(label("قناة الدعم داخل التطبيق غير متاحة حاليًا.", "In-app support is not available yet.", arabic), color = Muted, fontSize = 12.sp) }
+                )
+            )
+        )
+        GlassPanel(Modifier.fillMaxWidth().clickable { showLicenseSheet = true }) {
             Text(label("تراخيص ومصادر مفتوحة", "Open-source licenses", arabic),
                 color = White, fontWeight = FontWeight.SemiBold)
             Text(
@@ -4357,6 +4351,21 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             )
         }
         Text("Mozakra · Native Android · 0.2.0", color = Muted, fontSize = 11.sp)
+    }
+    if (showLicenseSheet) {
+        ExhaleGlassPageSheet(
+            onDismissRequest = { showLicenseSheet = false },
+            title = { Text(label("التراخيص ومصادر الواجهة", "UI licenses and sources", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(label("Exhale / Convx — GNU GPL-3.0", "Exhale / Convx — GNU GPL-3.0", arabic), color = Ice, fontWeight = FontWeight.SemiBold)
+                    Text(label("تم تكييف بعض مكونات الزجاج من Exhale مع واجهة Mozakra ونظام الرسم الموجود بها. المصدر الأصلي محفوظ كـ submodule مثبت على commit محدد، وإشعارات النسب والترخيص مرفقة بالمشروع.", "Selected Exhale glass components were adapted to Mozakra's UI and rendering system. The upstream source is preserved as a pinned submodule, with attribution and license notices included in the project.", arabic), color = Muted, fontSize = 13.sp)
+                    Text(label("Backdrop — Apache-2.0", "Backdrop — Apache-2.0", arabic), color = Ice, fontWeight = FontWeight.SemiBold)
+                    Text(label("محرك التقاط الخلفية والمؤثرات المستخدم في طبقة الزجاج لديه إشعارات ترخيص منفصلة محفوظة في ملفات المشروع.", "The backdrop capture and effects engine used by the glass layer has its own license notices preserved in the project files.", arabic), color = Muted, fontSize = 13.sp)
+                }
+            },
+            actions = { TextButton(onClick = { showLicenseSheet = false }) { Text(label("إغلاق", "Close", arabic), color = Aqua) } }
+        )
     }
 }
 
@@ -4625,7 +4634,7 @@ private fun ProfileScreen(arabic: Boolean) {
     }
 
     if (confirmSignIn) {
-        AlertDialog(
+        ExhaleGlassDialog(
             onDismissRequest = { if (!busy) confirmSignIn = false },
             title = { Text(label("تسجيل الدخول", "Sign in", arabic)) },
             text = {
