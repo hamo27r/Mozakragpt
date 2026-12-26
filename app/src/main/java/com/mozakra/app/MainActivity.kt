@@ -613,48 +613,22 @@ private fun MozakraApp() {
             LocalGlassIntensity provides glassIntensity,
             LocalGlassReducedTransparency provides reduceGlassTransparency
         ) {
-            // Record only the animated background as the optical source.
-            // Glass surfaces sample this layer, so blur/refraction bend the pixels
-            // behind each surface instead of rendering a translucent flat tint.
-            val glassBackdrop = rememberLayerBackdrop()
-            // The dock samples the actual page content, while page panels keep the clean ambient source.
-            val pageBackdrop = rememberLayerBackdrop {
-                // Composite the ambient artwork with the page subtree before glass samples it.
-                // Without this base layer, transparent gaps in the page are sampled as empty pixels.
-                drawLayer(glassBackdrop.graphicsLayer)
-                drawContent()
-            }
+            // New opaque UI has no optical capture/backdrop pipeline.
             Box(Modifier.fillMaxSize().background(Night)) {
-                Box(Modifier.matchParentSize().layerBackdrop(glassBackdrop)) {
-                    CompositionLocalProvider(LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)) {
-                        AmbientBackdrop()
-                    }
-                }
-                // Page surfaces sample the independent ambient capture, never the page
-                // capture that is currently recording their own RenderNodes.
-                CompositionLocalProvider(
-                    LocalLiquidGlassBackdrop provides glassBackdrop
-                ) {
+                Box(Modifier.matchParentSize()) { AmbientBackdrop() }
                 val mainTab = route in listOf("home", "library", "progress", "settings")
                 Scaffold(
                     containerColor = Color.Transparent,
                     bottomBar = {
                         if (mainTab) {
-                            CompositionLocalProvider(
-                                LocalLiquidGlassBackdrop provides pageBackdrop,
-                                LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)
-                            ) {
-                                FloatingNavigation(route, arabic) { route = it }
-                            }
+                            FloatingNavigation(route, arabic) { route = it }
                         }
                     }
                 ) { insets ->
                     Column(
                         Modifier.fillMaxSize()
                             .padding(bottom = insets.calculateBottomPadding())
-                            .layerBackdrop(pageBackdrop)
                     ) {
-                        CompositionLocalProvider(LocalBackdropNestingDepth provides (LocalBackdropNestingDepth.current + 1)) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
                             GlassPanel(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1027,9 +1001,7 @@ private fun MozakraApp() {
                             else -> HomeScreen(arabic, Modifier.weight(1f), { route = it })
                         }
                         }
-                        }
                     }
-                }
                 }
             }
         }
@@ -1038,35 +1010,26 @@ private fun MozakraApp() {
 
 @Composable
 private fun AmbientBackdrop() {
-    // Slow, restrained light drift gives the captured backdrop real changing detail
-    // for the glass blur/refraction to react to without distracting from content.
-    val transition = rememberInfiniteTransition(label = "ambient-glass-light")
+    // Minimal animated crimson orbital glow on a nearly-black canvas.
+    val transition = rememberInfiniteTransition(label = "obsidian-red-ambient")
     val drift by transition.animateFloat(
-        initialValue = -22f,
-        targetValue = 22f,
+        initialValue = -18f,
+        targetValue = 18f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 10_000, easing = LinearEasing),
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "ambient-light-drift"
+        label = "red-orbit-drift"
     )
-    val counterDrift by transition.animateFloat(
-        initialValue = 16f,
-        targetValue = -16f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 13_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ambient-light-counter-drift"
-    )
-
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.offset(x = (-100f + drift).dp, y = 70.dp).size(280.dp).background(
-            Brush.radialGradient(listOf(Ice.copy(.22f), Color.Transparent)), CircleShape))
-        Box(Modifier.align(Alignment.TopEnd).offset(x = (100f + counterDrift).dp, y = 250.dp).size(300.dp).background(
-            Brush.radialGradient(listOf(Violet.copy(.20f), Color.Transparent)), CircleShape))
-        Box(Modifier.align(Alignment.BottomCenter).offset(x = drift.dp, y = 110.dp).size(280.dp).background(
-            Brush.radialGradient(listOf(Aqua.copy(.15f), Color.Transparent)), CircleShape))
+        Box(
+            Modifier.offset(x = (-150f + drift).dp, y = 90.dp).size(300.dp)
+                .background(Brush.radialGradient(listOf(Color(0xFF31070B).copy(.32f), Color.Transparent)), CircleShape)
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd).offset(x = 100.dp, y = 80.dp).size(260.dp)
+                .background(Brush.radialGradient(listOf(Color(0xFF5B080F).copy(.20f), Color.Transparent)), CircleShape)
+        )
     }
 }
 
