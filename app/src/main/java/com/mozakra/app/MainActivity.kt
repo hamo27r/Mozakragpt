@@ -1,6 +1,7 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.glassPlate
 import com.mozakra.app.ui.glass.LocalGlassIntensity
 import com.mozakra.app.ui.glass.LocalGlassReducedTransparency
 import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
@@ -1091,8 +1092,45 @@ private fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable Col
 
 @Composable
 private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (String) -> Unit) {
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val plates = remember { com.mozakra.app.ui.glass.GlassPlates() }
+    val dockModifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+
+    if (backdrop != null) {
+        com.mozakra.app.ui.glass.GlassPlatesLayout(
+            plates = plates,
+            backdrop = backdrop,
+            modifier = dockModifier
+        ) {
+            FloatingNavigationSurface(
+                route = route,
+                arabic = arabic,
+                onNavigate = onNavigate,
+                modifier = Modifier.fillMaxWidth(),
+                useGlassPlates = true
+            )
+        }
+    } else {
+        FloatingNavigationSurface(
+            route = route,
+            arabic = arabic,
+            onNavigate = onNavigate,
+            modifier = dockModifier,
+            useGlassPlates = false
+        )
+    }
+}
+
+@Composable
+private fun FloatingNavigationSurface(
+    route: String,
+    arabic: Boolean,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier,
+    useGlassPlates: Boolean
+) {
     LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(25.dp),
         contentPadding = 0.dp,
         dockMaterial = true
@@ -1128,7 +1166,31 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
                             modifier = Modifier.size(width = 48.dp, height = 38.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (lensVisibility > 0.01f) {
+                            if (lensVisibility > 0.01f && useGlassPlates) {
+                                CompositionLocalProvider(
+                                    com.mozakra.app.ui.glass.LocalGlassPlateFade provides { lensVisibility }
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(width = 46.dp, height = 36.dp)
+                                            .glassPlate(
+                                                shape = RoundedCornerShape(18.dp),
+                                                role = GlassRole.Lens
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            icon,
+                                            contentDescription = title,
+                                            tint = Ice,
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                        )
+                                    }
+                                }
+                            } else if (lensVisibility > 0.01f) {
                                 LiquidGlassSurface(
                                     modifier = Modifier
                                         .size(width = 46.dp, height = 36.dp)
