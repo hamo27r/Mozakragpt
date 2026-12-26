@@ -353,8 +353,8 @@ private fun extractImageText(context: Context, uri: Uri): PdfReadResult {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(7, 11, 22)
-        window.navigationBarColor = android.graphics.Color.rgb(7, 11, 22)
+        window.statusBarColor = android.graphics.Color.rgb(2, 2, 3)
+        window.navigationBarColor = android.graphics.Color.rgb(2, 2, 3)
         setContent { MozakraApp() }
     }
 }
