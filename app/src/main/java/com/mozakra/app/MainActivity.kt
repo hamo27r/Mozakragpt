@@ -1,6 +1,7 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.ExhaleGlassDialog
 import com.mozakra.app.ui.glass.ExhaleGlassCircleButton
 import com.mozakra.app.ui.glass.glassPlate
 import com.mozakra.app.ui.glass.LocalGlassIntensity
@@ -3537,7 +3538,7 @@ private fun GroupsScreen(arabic: Boolean) {
         }
 
         reportTarget?.let { post ->
-            AlertDialog(
+            ExhaleGlassDialog(
                 onDismissRequest = { if (!reportBusy) reportTarget = null },
                 title = { Text(label("الإبلاغ عن منشور", "Report post", arabic)) },
                 text = {
@@ -4178,7 +4179,7 @@ private fun LocalBackupSettings(arabic: Boolean) {
     }
 
     pendingBackup?.let { backup ->
-        AlertDialog(
+        ExhaleGlassDialog(
             onDismissRequest = { pendingBackup = null },
             title = { Text(label("تأكيد استعادة النسخة", "Confirm backup restore", arabic)) },
             text = {
@@ -4696,7 +4697,7 @@ private fun ProfileScreen(arabic: Boolean) {
     }
 
     if (confirmSignIn) {
-        AlertDialog(
+        ExhaleGlassDialog(
             onDismissRequest = { if (!busy) confirmSignIn = false },
             title = { Text(label("تسجيل الدخول", "Sign in", arabic)) },
             text = {
