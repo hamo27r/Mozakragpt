@@ -65,6 +65,11 @@ val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
  * Uses the vendored Kyant0 Backdrop v2 rendering pipeline for captured pixels,
  * GPU blur and AGSL lens refraction, with a shader-lit specular edge and restrained neutral material tint.
  */
+/**
+ * Legacy call-site adapter. The glass renderer is intentionally retired in favor of
+ * opaque Obsidian Red surfaces: no backdrop capture, blur, refraction, shader, or transparency.
+ * Keep this signature temporarily so feature screens can migrate without breaking builds.
+ */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
@@ -75,90 +80,10 @@ fun LiquidGlassSurface(
     behindColor: Color = Color(0xFF10182A),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val intensity = ExhaleGlassTokens.intensity(LocalGlassIntensity.current)
-    val glassRole = materialRole ?: if (dockMaterial) GlassRole.Dock else GlassRole.Pill
-    val behindLuminance = behindColor.luminance()
-    val glassSpec = GlassMaterial.spec(glassRole, behindLuminance)
-    val materialTint = GlassMaterial.surfaceTint(Color.Unspecified, behindLuminance, intensity)
-    val lightAngle = rememberGlassLightAngle(enabled = dockMaterial)
-    val backdrop = LocalLiquidGlassBackdrop.current
-    val backdropNestingDepth = LocalBackdropNestingDepth.current
-    val context = LocalContext.current
-    // Keep the full optical pipeline on capable devices, but honour platform and power limits.
-    // This also makes the material's documented Flat/Blur/Full tiers affect the live renderer.
-    val powerManager = remember(context) {
-        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    }
-    val activityManager = remember(context) {
-        context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-    }
-    val glassTier = if (shouldUseFlatGlassAtDepth(backdropNestingDepth)) {
-        // Beyond the one permitted capture level, avoid adding another GPU render pass.
-        GlassTier.Flat
-    } else {
-        GlassMaterial.tier(
-            blur = isRenderEffectSupported(),
-            refraction = isRuntimeShaderSupported(),
-            batterySaver = powerManager?.isPowerSaveMode == true,
-            reduceTransparency = LocalGlassReducedTransparency.current,
-            lowRam = activityManager?.isLowRamDevice == true
-        )
-    }
-    val capturedGlass = if (backdrop != null && glassTier != GlassTier.Flat) {
-        Modifier.drawBackdrop(
-            backdrop = backdrop,
-            shape = { shape },
-            effects = {
-                // Saturation and frost are available on API 31+.
-                colorControls(saturation = glassSpec.saturation)
-                // Small surfaces are sampled below full resolution to reduce GPU cost;
-                // the dock stays at full resolution so its moving edge remains crisp.
-                blur((glassSpec.blurDp * intensity.blurScale).dp.toPx())
-                // AGSL refraction is API 33+. Older devices retain the same material and blur.
-                if (glassTier == GlassTier.Full) {
-                    lens(
-                        refractionHeight = (glassSpec.refractionHeightDp * intensity.refractionScale).dp.toPx(),
-                        refractionAmount = (glassSpec.refractionAmountDp * intensity.refractionScale).dp.toPx(),
-                        depthEffect = true,
-                        chromaticAberrationAmount = glassSpec.chromaticAberration
-                    )
-                }
-            },
-            highlight = {
-                Highlight(
-                    width = (0.5f * intensity.rimScale).dp,
-                    blurRadius = (0.25f * intensity.rimScale).dp,
-                    alpha = (if (dockMaterial) 1f else 0.7f) * intensity.rimScale.coerceIn(0f, 1f),
-                    style = HighlightStyle.Default(
-                        color = Color.White.copy(alpha = if (dockMaterial) 0.5f else 0.75f),
-                        angle = lightAngle(),
-                        falloff = 1f,
-                        shade = if (dockMaterial) null else Color(0xFFB8D9F4)
-                    )
-                )
-            },
-            shadow = {
-                Shadow(
-                    radius = glassSpec.shadowRadiusDp.dp,
-                    offset = DpOffset(0.dp, glassSpec.shadowOffsetDp.dp),
-                    color = Color.Black.copy(alpha = glassSpec.shadowAlpha)
-                )
-            },
-            onDrawSurface = {
-                drawRect(materialTint)
-            },
-            backdropScale = glassSpec.backdropScale
-        )
-    } else {
-        Modifier.background(materialTint)
-    }
-
     Box(
         modifier = modifier
             .clip(shape)
-            .then(capturedGlass)
-            .touchGlow(shape)
-            .specularRim(shape, strength = if (dockMaterial) 0.42f else 0.55f)
+            .background(Color(0xFF080809))
     ) {
         Column(
             modifier = Modifier
@@ -168,7 +93,6 @@ fun LiquidGlassSurface(
         )
     }
 }
-
 
 /**
  * Low-cost device-tilt lighting. The sensor is active only while this glass surface is composed,
