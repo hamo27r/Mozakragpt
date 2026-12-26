@@ -1,6 +1,5 @@
 package com.mozakra.app
 
-import com.mozakra.app.ui.glass.material.GlassRole
 
 import androidx.compose.animation.core.animateFloatAsState
 
@@ -616,8 +615,7 @@ private fun MozakraApp() {
                     ) {
                         if (route !in listOf("home", "library", "progress", "settings")) {
                             GlassPanel(
-                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                                materialRole = GlassRole.Header
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -1035,7 +1033,6 @@ private fun AmbientBackdrop() {
 @Composable
 private fun GlassPanel(
     modifier: Modifier = Modifier,
-    materialRole: GlassRole = GlassRole.Pill,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // Solid Obsidian Red surface: no blur, transparency, backdrop capture, or lens shader.
