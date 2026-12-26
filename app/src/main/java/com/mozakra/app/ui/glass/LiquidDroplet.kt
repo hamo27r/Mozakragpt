@@ -4,6 +4,7 @@
  */
 package com.mozakra.app.ui.glass
 
+import android.annotation.SuppressLint
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -71,6 +72,7 @@ data class DropletOptics(
  * silhouette, refraction, rim and shadow, all off the same distance field. [geometry] is read while
  * drawing, so animating it never recomposes.
  */
+@SuppressLint("NewApi")
 fun Modifier.liquidDroplet(
     backdrop: Backdrop,
     optics: DropletOptics,
