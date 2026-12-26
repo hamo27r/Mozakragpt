@@ -11,6 +11,7 @@
 package com.mozakra.app.ui.glass.backdrop.effects
 
 import androidx.annotation.FloatRange
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.unit.LayoutDirection
@@ -36,7 +37,7 @@ fun BackdropEffectScope.lens(
 
     // Effects can be refreshed before the draw node has a measured size. Compose's
     // Size.Unspecified throws when width/minDimension is read, so skip this frame.
-    if (!size.isSpecified || size.width <= 0f || size.height <= 0f) return
+    if (size == Size.Unspecified || size.width <= 0f || size.height <= 0f) return
 
     if (padding > 0f) {
         padding = (padding - refractionHeight).fastCoerceAtLeast(0f)
@@ -91,7 +92,7 @@ fun BackdropEffectScope.lens(
 private val BackdropEffectScope.cornerRadii: FloatArray?
     get() {
         val size = size
-        if (!size.isSpecified || size.width <= 0f || size.height <= 0f) return null
+        if (size == Size.Unspecified || size.width <= 0f || size.height <= 0f) return null
         val maxRadius = size.minDimension / 2f
         return when (val shape = shape) {
             is AbsoluteRoundedCornerShape -> {
