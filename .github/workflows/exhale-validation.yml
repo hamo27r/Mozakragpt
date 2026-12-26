@@ -53,6 +53,18 @@ jobs:
       - name: Run existing host Android checks
         run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest lintDebug assembleDebug
 
+      - name: Upload tested Mozakragpt debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mozakragpt-exhale-integration-debug-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: error
+          retention-days: 14
+
   exhale-standalone-build:
     name: Validate pinned Exhale source (SDK 37 build gated)
     runs-on: ubuntu-latest
