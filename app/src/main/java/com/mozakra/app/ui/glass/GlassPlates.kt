@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
 import com.mozakra.app.ui.glass.material.GlassRole
 import androidx.compose.ui.geometry.Rect
@@ -136,7 +137,7 @@ fun GlassPlatesHost(
                         LiquidGlassSurface(
                             modifier = Modifier.fillMaxSize(),
                             shape = plate.shape,
-                            contentPadding = androidx.compose.ui.unit.dp(0f),
+                            contentPadding = 0.dp,
                             materialRole = plate.role,
                         ) {
                             Box(
