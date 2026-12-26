@@ -70,7 +70,9 @@ jobs:
           SDKMANAGER="$(find "${ANDROID_HOME:?}" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          # Exhale targets compileSdk 37; include preview packages in case API 37
+          # is still published on the preview channel for the runner image.
+          "$SDKMANAGER" --channel=3 --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
