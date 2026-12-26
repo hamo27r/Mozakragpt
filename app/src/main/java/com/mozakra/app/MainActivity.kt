@@ -1,15 +1,6 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
-import com.mozakra.app.ui.glass.LocalGlassIntensity
-import com.mozakra.app.ui.glass.LocalGlassReducedTransparency
-import com.mozakra.app.ui.glass.LocalLiquidGlassBackdrop
-import com.mozakra.app.ui.glass.backdrop.backdrops.LocalBackdropNestingDepth
-import com.mozakra.app.ui.glass.material.GlassRole
-import com.mozakra.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.mozakra.app.ui.glass.backdrop.backdrops.layerBackdrop
-import androidx.compose.ui.graphics.layer.drawLayer
-import com.mozakra.app.ui.motion.MotionTokens
 import androidx.compose.animation.core.animateFloatAsState
 
 import android.os.Bundle
@@ -374,12 +365,6 @@ private fun MozakraApp() {
     var route by remember { mutableStateOf("home") }
     val appSettingsPrefs = remember { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) }
     var arabic by remember { mutableStateOf(appSettingsPrefs.getBoolean("arabic", true)) }
-    var glassIntensity by remember {
-        mutableFloatStateOf(appSettingsPrefs.getFloat("glass_intensity", 0.35f).coerceIn(0f, 1f))
-    }
-    var reduceGlassTransparency by remember {
-        mutableStateOf(appSettingsPrefs.getBoolean("reduce_glass_transparency", false))
-    }
     var flashIndex by remember { mutableIntStateOf(0) }
     var showFlashAnswer by remember { mutableStateOf(false) }
     val reviewPrefs = remember { context.getSharedPreferences("flashcard_review", Context.MODE_PRIVATE) }
@@ -609,9 +594,7 @@ private fun MozakraApp() {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Ice, secondary = Aqua, background = Night, surface = Color(0xFF0A0A0C), onSurface = White)) {
         CompositionLocalProvider(
-            LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            LocalGlassIntensity provides glassIntensity,
-            LocalGlassReducedTransparency provides reduceGlassTransparency
+            LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr
         ) {
             // New opaque UI has no optical capture/backdrop pipeline.
             Box(Modifier.fillMaxSize().background(Night)) {
@@ -727,21 +710,13 @@ private fun MozakraApp() {
                                 topicPerformance
                             )
                             "settings" -> SettingsScreen(
-                                arabic, Modifier.weight(1f), glassIntensity,
-                                {
+                                arabic = arabic,
+                                modifier = Modifier.weight(1f),
+                                setArabic = {
                                     arabic = it
                                     appSettingsPrefs.edit().putBoolean("arabic", it).apply()
                                 },
-                                {
-                                    glassIntensity = it
-                                    appSettingsPrefs.edit().putFloat("glass_intensity", it).apply()
-                                },
-                                { route = "profile" },
-                                reduceGlassTransparency,
-                                {
-                                    reduceGlassTransparency = it
-                                    appSettingsPrefs.edit().putBoolean("reduce_glass_transparency", it).apply()
-                                }
+                                openProfile = { route = "profile" }
                             )
                             "flashcards" -> FlashcardsScreen(
                                 arabic, flashIndex, showFlashAnswer, flashDueTimes[flashIndex] ?: 0L,
@@ -4188,18 +4163,21 @@ private fun StudyReminderSettings(arabic: Boolean) {
 }
 
 @Composable
-private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
-                           glassIntensity: Float, setArabic: (Boolean) -> Unit,
-                           setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit,
-                           reduceGlassTransparency: Boolean, setReduceGlassTransparency: (Boolean) -> Unit) {
+private fun SettingsScreen(
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+    setArabic: (Boolean) -> Unit,
+    openProfile: () -> Unit
+) {
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
         LocalBackupSettings(arabic)
         StudyReminderSettings(arabic)
+
         GlassPanel(Modifier.fillMaxWidth().clickable { openProfile() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Person, null, tint = Aqua)
+                Icon(Icons.Rounded.Person, null, tint = Ice)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(label("الحساب الشخصي", "Personal account", arabic), color = White, fontWeight = FontWeight.SemiBold)
@@ -4208,12 +4186,13 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
             }
         }
+
         GlassPanel(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Language, null, tint = Aqua)
+                Icon(Icons.Rounded.Language, null, tint = Ice)
                 Spacer(Modifier.width(12.dp))
                 Text(label("لغة التطبيق", "App language", arabic), color = White, modifier = Modifier.weight(1f))
-                Text(if (arabic) "العربية" else "English", color = Ice)
+                Text(if (arabic) "العربية" else "English", color = Ice, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -4221,56 +4200,10 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 FilterChip(selected = !arabic, onClick = { setArabic(false) }, label = { Text("English") })
             }
         }
-        GlassPanel(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.VisibilityOff, null, tint = Aqua)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(label("تقليل شفافية الزجاج", "Reduce glass transparency", arabic), color = White)
-                    Text(
-                        label("وضع وصول مبسط يقلل التمويه والانكسار مع الحفاظ على وضوح الواجهة.", "Accessibility option that reduces blur and refraction while keeping the interface clear.", arabic),
-                        color = Muted, fontSize = 12.sp
-                    )
-                }
-                Switch(checked = reduceGlassTransparency, onCheckedChange = setReduceGlassTransparency)
-            }
-        }
-        GlassPanel(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.WaterDrop, null, tint = Aqua)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(label("قوة تأثير الزجاج", "Glass intensity", arabic), color = White)
-                    Text(
-                        label("تحكم في الزجاج من الشفاف للمُعتّم؛ الإعداد الافتراضي 35٪.", "Tune glass from clear to tinted; Exhale default is 35%.", arabic),
-                        color = Muted, fontSize = 12.sp
-                    )
-                }
-                Text("${(glassIntensity * 100).toInt()}%", color = Ice, fontWeight = FontWeight.SemiBold)
-            }
-            Slider(
-                value = glassIntensity,
-                onValueChange = setGlassIntensity,
-                valueRange = 0f..1f,
-                steps = 9
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(label("شفاف", "Clear", arabic), color = Muted, fontSize = 11.sp)
-                TextButton(onClick = { setGlassIntensity(0.35f) }) {
-                    Text(label("إعادة ضبط Exhale", "Reset Exhale default", arabic))
-                }
-                Text(label("مُعتّم", "Tinted", arabic), color = Muted, fontSize = 11.sp)
-            }
-        }
+
         listOf(
             Triple(Icons.Rounded.Notifications, label("التنبيهات والتذكيرات", "Notifications and reminders", arabic),
                 label("يمكنك ضبط التذكير اليومي من القسم الموجود أعلى الإعدادات.", "Configure the daily reminder in the section above.", arabic)),
-            Triple(Icons.Rounded.Palette, label("المظهر والتأثيرات الزجاجية", "Appearance and glass effects", arabic),
-                label("يتحكم الشريط في التمويه والصبغة والانكسار وحافة الضوء معًا.", "The slider controls frost, tint, refraction and rim light together.", arabic)),
             Triple(Icons.Rounded.Security, label("الخصوصية والأمان", "Privacy and security", arabic),
                 label("بيانات المذاكرة محفوظة محليًا، ويمكنك ربط حساب الضيف ببريدك من صفحة الملف الشخصي، وإنشاء نسخة احتياطية سحابية يدويًا.", "Study data is stored locally. You can link your guest account to an email in Profile and create a manual cloud backup.", arabic)),
             Triple(Icons.Rounded.HelpOutline, label("المساعدة والدعم", "Help and support", arabic),
@@ -4287,13 +4220,14 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 }
             }
         }
+
         GlassPanel(Modifier.fillMaxWidth()) {
             Text(label("تراخيص ومصادر مفتوحة", "Open-source licenses", arabic),
                 color = White, fontWeight = FontWeight.SemiBold)
             Text(
                 label(
-                    "تتضمن واجهة الزجاج مكونات مقتبسة ومعدلة من Exhale / Convx بترخيص GNU GPL-3.0، إلى جانب مكتبة Backdrop بترخيص Apache-2.0. نصوص التراخيص وإشعارات النسب موجودة ضمن ملفات التطبيق.",
-                    "The glass UI includes adapted components from Exhale / Convx under GNU GPL-3.0, alongside Backdrop under Apache-2.0. License texts and attribution notices are bundled with the app.",
+                    "تتضمن ملفات التطبيق مكونات مفتوحة المصدر من Exhale / Convx بترخيص GNU GPL-3.0، ومكتبة Backdrop بترخيص Apache-2.0. إشعارات التراخيص والنسب محفوظة ضمن ملفات المشروع.",
+                    "The project retains open-source components from Exhale / Convx under GNU GPL-3.0 and Backdrop under Apache-2.0. License and attribution notices remain bundled with the project.",
                     arabic
                 ),
                 color = Muted, fontSize = 12.sp
