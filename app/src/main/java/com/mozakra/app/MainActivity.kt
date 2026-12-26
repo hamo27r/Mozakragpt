@@ -1,6 +1,7 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.navigation.LiquidMorphNavigation
 import com.mozakra.app.ui.glass.ExhaleGlassPageSheet
 import com.mozakra.app.ui.glass.ExhaleGlassSettingsGroup
 import com.mozakra.app.ui.glass.ExhaleGlassSettingsItem
@@ -1127,6 +1128,7 @@ private fun FloatingNavigation(route: String, arabic: Boolean, onNavigate: (Stri
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun FloatingNavigationSurface(
     route: String,
     arabic: Boolean,
@@ -1140,109 +1142,21 @@ private fun FloatingNavigationSurface(
         contentPadding = 0.dp,
         dockMaterial = true
     ) {
-        NavigationBar(
+        val entries = listOf(
+            Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
+            Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
+            Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
+            Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
+        )
+        LiquidMorphNavigation(
+            route = route,
+            entries = entries,
+            onNavigate = onNavigate,
             modifier = Modifier.fillMaxWidth(),
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp
-        ) {
-            val entries = listOf(
-                Triple("home", Icons.Rounded.Home, label("الرئيسية", "Home", arabic)),
-                Triple("library", Icons.Rounded.MenuBook, label("المكتبة", "Library", arabic)),
-                Triple("progress", Icons.Rounded.Insights, label("إنجازي", "Progress", arabic)),
-                Triple("settings", Icons.Rounded.Settings, label("الإعدادات", "Settings", arabic))
-            )
-            entries.forEach { (key, icon, title) ->
-                val selected = route == key
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.12f else 1f,
-                    animationSpec = MotionTokens.tabPuck(),
-                    label = "exhale-tab-puck"
-                )
-                val lensVisibility by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = MotionTokens.tabPuck(),
-                    label = "exhale-tab-lens"
-                )
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onNavigate(key) },
-                    icon = {
-                        Box(
-                            modifier = Modifier.size(width = 48.dp, height = 38.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (lensVisibility > 0.01f && useGlassPlates) {
-                                CompositionLocalProvider(
-                                    com.mozakra.app.ui.glass.LocalGlassPlateFade provides { lensVisibility }
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(width = 46.dp, height = 36.dp)
-                                            .glassPlate(
-                                                shape = RoundedCornerShape(18.dp),
-                                                role = GlassRole.Lens
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            icon,
-                                            contentDescription = title,
-                                            tint = Ice,
-                                            modifier = Modifier.graphicsLayer {
-                                                scaleX = iconScale
-                                                scaleY = iconScale
-                                            }
-                                        )
-                                    }
-                                }
-                            } else if (lensVisibility > 0.01f) {
-                                LiquidGlassSurface(
-                                    modifier = Modifier
-                                        .size(width = 46.dp, height = 36.dp)
-                                        .graphicsLayer {
-                                            alpha = lensVisibility
-                                            val scale = 0.86f + 0.14f * lensVisibility
-                                            scaleX = scale
-                                            scaleY = scale
-                                        },
-                                    shape = RoundedCornerShape(18.dp),
-                                    contentPadding = 0.dp,
-                                    materialRole = GlassRole.Lens
-                                ) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            icon,
-                                            contentDescription = title,
-                                            tint = Ice,
-                                            modifier = Modifier.graphicsLayer {
-                                                scaleX = iconScale
-                                                scaleY = iconScale
-                                            }
-                                        )
-                                    }
-                                }
-                            } else {
-                                Icon(
-                                    icon,
-                                    contentDescription = title,
-                                    tint = Muted,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    label = { Text(title, fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Ice, selectedTextColor = Ice,
-                        indicatorColor = Color.Transparent,
-                        unselectedIconColor = Muted, unselectedTextColor = Muted
-                    )
-                )
-            }
-        }
+            selectedTint = Ice,
+            idleTint = Muted,
+            labelTint = Muted
+        )
     }
 }
 
