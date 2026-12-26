@@ -55,6 +55,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -1204,8 +1205,34 @@ private fun HomeScreen(arabic: Boolean, modifier: Modifier = Modifier, open: (St
 @Composable
 private fun ToolTile(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
                      modifier: Modifier = Modifier, onClick: () -> Unit) {
-    GlassPanel(modifier.clickable(onClick = onClick)) {
-        Icon(icon, null, tint = Aqua, modifier = Modifier.size(26.dp))
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = tween(
+            durationMillis = if (pressed) 85 else 190,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing
+        ),
+        label = "tool-tile-press"
+    )
+    GlassPanel(
+        modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .border(
+                width = if (pressed) 1.5.dp else 1.dp,
+                color = if (pressed) Ice.copy(alpha = 0.9f) else Color(0xFF29292D),
+                shape = RoundedCornerShape(22.dp)
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Icon(icon, null, tint = if (pressed) Ice else Aqua, modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(12.dp))
         Text(title, color = White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
     }
