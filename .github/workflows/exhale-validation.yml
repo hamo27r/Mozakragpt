@@ -10,16 +10,13 @@ on:
       - "vendor/**"
       - "app/src/main/**"
       - "app/build.gradle.kts"
-  push:
-    branches:
-      - feature/exhale-brina-glass-integration
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: exhale-validation-${{ github.ref }}-${{ github.event_name }}
+  group: exhale-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
