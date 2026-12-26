@@ -164,15 +164,22 @@ fun GlassPlatesHost(
                         Box(
                             Modifier.fillMaxSize()
                                 .liquidDroplet(backdrop, optics) { size ->
-                                    val center = Offset(size.width / 2f, size.height / 2f)
-                                    DropletGeometry(
-                                        panelCenter = center,
-                                        panelSize = size,
-                                        cornerRadius = size.minDimension / 2f,
-                                        dropCenter = center,
-                                        dropRadius = 0f,
-                                        neck = 1f,
-                                    )
+                                    // Backdrop effects may be evaluated before Compose has supplied
+                                    // a real draw size. Never read dimensions from Size.Unspecified:
+                                    // it throws and crashes the main thread on affected devices.
+                                    if (!size.isSpecified || size.width <= 0f || size.height <= 0f) {
+                                        null
+                                    } else {
+                                        val center = Offset(size.width / 2f, size.height / 2f)
+                                        DropletGeometry(
+                                            panelCenter = center,
+                                            panelSize = size,
+                                            cornerRadius = size.minDimension / 2f,
+                                            dropCenter = center,
+                                            dropRadius = 0f,
+                                            neck = 1f,
+                                        )
+                                    }
                                 }
                                 .clip(plate.shape)
                                 .touchGlow(plate.shape)
