@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -127,7 +128,7 @@ fun GlassPlatesHost(
                     val y = with(density) { rect.top.toDp() }
                     val width = with(density) { rect.width.toDp() }
                     val height = with(density) { rect.height.toDp() }
-                    Box(Modifier.offset(x, y).size(width, height)) {
+                    Box(Modifier.offset(x, y).size(width, height).graphicsLayer { alpha = plate.alpha().coerceIn(0f, 1f) }) {
                         LiquidGlassSurface(
                             modifier = Modifier.fillMaxSize(),
                             shape = plate.shape,
