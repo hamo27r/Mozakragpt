@@ -3424,7 +3424,11 @@ private fun GroupsScreen(arabic: Boolean) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(group.name, color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    IconButton(onClick = { selectedGroup = null }) {
+                    ExhaleGlassCircleButton(
+                        onClick = { selectedGroup = null },
+                        size = 36.dp,
+                        fallbackColor = Color.White.copy(alpha = 0.08f)
+                    ) {
                         Icon(Icons.Rounded.Close, contentDescription = label("إغلاق", "Close", arabic), tint = Muted)
                     }
                 }
