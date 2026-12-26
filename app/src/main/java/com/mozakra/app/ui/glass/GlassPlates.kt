@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -38,6 +40,9 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
+import com.mozakra.app.ui.glass.liquidDroplet
+import com.mozakra.app.ui.glass.DropletGeometry
+import com.mozakra.app.ui.glass.DropletOptics
 import com.mozakra.app.ui.glass.material.GlassRole
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.roundToInt
@@ -135,20 +140,46 @@ fun GlassPlatesHost(
                                 if (plate.rect.isEmpty) alpha = 0f
                             }
                     ) {
-                        LiquidGlassSurface(
-                            modifier = Modifier.fillMaxSize(),
-                            shape = plate.shape,
-                            contentPadding = 0.dp,
-                            materialRole = plate.role,
-                        ) {
-                            Box(
-                                Modifier.fillMaxSize().drawWithContent {
+                        val optics = remember(plate.role) {
+                            val lens = plate.role == GlassRole.Lens
+                            DropletOptics(
+                                blurDp = if (lens) 4f else 8f,
+                                saturation = 1.8f,
+                                lensHeightDp = if (lens) 8f else 12f,
+                                lensAmountDp = if (lens) 12f else 16f,
+                                dispersion = 0.25f,
+                                rimAlpha = if (lens) 0.82f else 0.68f,
+                                rimWidthDp = 0.8f,
+                                innerShade = 0.04f,
+                                sealed = false,
+                                depth = true,
+                                legibility = 0.05f,
+                                shade = 0.04f,
+                                shadowAlpha = 0f,
+                                gain = 1.04f,
+                                dark = true,
+                            )
+                        }
+                        Box(
+                            Modifier.fillMaxSize()
+                                .liquidDroplet(backdrop, optics) { size ->
+                                    val center = Offset(size.width / 2f, size.height / 2f)
+                                    DropletGeometry(
+                                        panelCenter = center,
+                                        panelSize = size,
+                                        cornerRadius = size.minDimension / 2f,
+                                        dropCenter = center,
+                                        dropRadius = 0f,
+                                        neck = 1f,
+                                    )
+                                }
+                                .drawWithContent {
+                                    drawContent()
                                     drawLayer(plate.content)
                                     val light = plate.lit().coerceIn(0f, 0.5f)
                                     if (light > 0f) drawRect(Color.White.copy(alpha = light))
                                 }
-                            )
-                        }
+                        )
                     }
                 }
             }
