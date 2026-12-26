@@ -8,7 +8,6 @@ package com.mozakra.app.ui.glass
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -199,6 +198,6 @@ fun GlassPlatesLayout(
         CompositionLocalProvider(LocalGlassPlates provides plates) {
             content()
         }
-        GlassPlatesHost(plates = plates, backdrop = backdrop, modifier = Modifier.matchParentSize())
+        GlassPlatesHost(plates = plates, backdrop = backdrop, modifier = Modifier.fillMaxSize())
     }
 }
