@@ -1465,7 +1465,7 @@ private fun LibraryScreen(
                             Text(label("اضغط لفتح المحاضرة", "Tap to open lecture", arabic),
                                 color = Ice, fontSize = 11.sp)
                         }
-                        IconButton(onClick = {
+                        ExhaleGlassCircleButton(onClick = {
                             if (LocalLectureLibrary.delete(context, lecture.id)) {
                                 lectures.remove(lecture)
                             } else {
@@ -1475,7 +1475,7 @@ private fun LibraryScreen(
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
-                        }) {
+                        }, size = 36.dp) {
                             Icon(Icons.Rounded.DeleteOutline,
                                 contentDescription = label("حذف", "Delete", arabic), tint = Muted)
                         }
