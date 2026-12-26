@@ -43,6 +43,7 @@ import com.mozakra.app.ui.glass.backdrop.backdrops.LayerBackdrop
 import com.mozakra.app.ui.glass.liquidDroplet
 import com.mozakra.app.ui.glass.DropletGeometry
 import com.mozakra.app.ui.glass.DropletOptics
+import com.mozakra.app.ui.glass.touchGlow
 import com.mozakra.app.ui.glass.material.GlassRole
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.roundToInt
@@ -174,6 +175,7 @@ fun GlassPlatesHost(
                                     )
                                 }
                                 .clip(plate.shape)
+                                .touchGlow(plate.shape)
                                 .drawWithContent {
                                     drawContent()
                                     drawLayer(plate.content)
