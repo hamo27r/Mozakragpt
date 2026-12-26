@@ -1,6 +1,7 @@
 package com.mozakra.app
 
-import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.material.GlassRole
+
 import androidx.compose.animation.core.animateFloatAsState
 
 import android.os.Bundle
