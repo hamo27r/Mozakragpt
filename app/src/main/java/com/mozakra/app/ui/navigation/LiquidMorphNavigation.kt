@@ -6,7 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,7 +33,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -44,16 +42,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private data class LiquidNavEntry(
-    val key: String,
-    val icon: ImageVector,
-    val title: String
-)
-
 /**
- * A glass-dock navigation row with a single spring-driven liquid indicator.
- * The indicator stretches while travelling, then settles into a soft capsule
- * around the selected destination. The dock itself remains the host glass surface.
+ * A glass-dock navigation row with a spring-driven liquid indicator.
+ * The indicator stretches while travelling, then settles into a capsule.
  */
 @Composable
 fun LiquidMorphNavigation(
@@ -71,9 +62,7 @@ fun LiquidMorphNavigation(
     val layoutDirection = LocalLayoutDirection.current
     val visualIndex = if (layoutDirection == LayoutDirection.Rtl) {
         entries.lastIndex - selectedIndex
-    } else {
-        selectedIndex
-    }
+    } else selectedIndex
     val animatedIndex = remember { Animatable(visualIndex.toFloat()) }
     val stretch = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
@@ -104,8 +93,7 @@ fun LiquidMorphNavigation(
         val cellWidth = maxWidth / entries.size
         val indicatorWidth = 48.dp
         val indicatorHeight = 36.dp
-        val indicatorX = cellWidth * animatedIndex.value +
-            (cellWidth - indicatorWidth) / 2
+        val indicatorX = cellWidth * animatedIndex.value + (cellWidth - indicatorWidth) / 2
 
         Canvas(
             modifier = Modifier
@@ -115,16 +103,14 @@ fun LiquidMorphNavigation(
                     scaleX = stretch.value
                     scaleY = 1f - ((stretch.value - 1f).coerceAtLeast(0f) * 0.12f)
                 }
-        ) {
-            drawLiquidPill()
-        }
+        ) { drawLiquidPill() }
 
         Row(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            entries.forEachIndexed { index, entry ->
+            entries.forEach { entry ->
                 val selected = entry.first == route
                 Column(
                     modifier = Modifier
@@ -159,8 +145,6 @@ private fun DrawScope.drawLiquidPill() {
     val h = size.height
     val midY = h * 0.5f
     val radius = h * 0.5f
-
-    // The side lobe and narrow neck create the liquid "pull" seen during travel.
     val body = Path().apply {
         moveTo(radius, 0f)
         cubicTo(w * 0.12f, 0f, w * 0.04f, h * 0.20f, w * 0.04f, midY)
@@ -170,7 +154,6 @@ private fun DrawScope.drawLiquidPill() {
         cubicTo(w * 0.96f, h * 0.20f, w * 0.88f, 0f, w - radius, 0f)
         close()
     }
-
     drawPath(
         path = body,
         brush = Brush.verticalGradient(
