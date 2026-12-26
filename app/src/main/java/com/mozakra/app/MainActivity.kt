@@ -1,6 +1,7 @@
 package com.mozakra.app
 
 import com.mozakra.app.ui.glass.LiquidGlassSurface
+import com.mozakra.app.ui.glass.ExhaleGlassPageSheet
 import com.mozakra.app.ui.glass.ExhaleGlassSettingsGroup
 import com.mozakra.app.ui.glass.ExhaleGlassSettingsItem
 import com.mozakra.app.ui.glass.ExhaleGlassDialog
@@ -4323,6 +4324,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                            glassIntensity: Float, setArabic: (Boolean) -> Unit,
                            setGlassIntensity: (Float) -> Unit, openProfile: () -> Unit,
                            reduceGlassTransparency: Boolean, setReduceGlassTransparency: (Boolean) -> Unit) {
+    var showLicenseSheet by remember { mutableStateOf(false) }
     ScreenColumn(modifier) {
         Text(label("الإعدادات", "Settings", arabic), color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         AcademicProfileSettings(arabic)
@@ -4422,7 +4424,7 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
                 )
             )
         )
-        GlassPanel(Modifier.fillMaxWidth()) {
+        GlassPanel(Modifier.fillMaxWidth().clickable { showLicenseSheet = true }) {
             Text(label("تراخيص ومصادر مفتوحة", "Open-source licenses", arabic),
                 color = White, fontWeight = FontWeight.SemiBold)
             Text(
@@ -4435,6 +4437,21 @@ private fun SettingsScreen(arabic: Boolean, modifier: Modifier = Modifier,
             )
         }
         Text("Mozakra · Native Android · 0.2.0", color = Muted, fontSize = 11.sp)
+    }
+    if (showLicenseSheet) {
+        ExhaleGlassPageSheet(
+            onDismissRequest = { showLicenseSheet = false },
+            title = { Text(label("التراخيص ومصادر الواجهة", "UI licenses and sources", arabic), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(label("Exhale / Convx — GNU GPL-3.0", "Exhale / Convx — GNU GPL-3.0", arabic), color = Ice, fontWeight = FontWeight.SemiBold)
+                    Text(label("تم تكييف بعض مكونات الزجاج من Exhale مع واجهة Mozakra ونظام الرسم الموجود بها. المصدر الأصلي محفوظ كـ submodule مثبت على commit محدد، وإشعارات النسب والترخيص مرفقة بالمشروع.", "Selected Exhale glass components were adapted to Mozakra's UI and rendering system. The upstream source is preserved as a pinned submodule, with attribution and license notices included in the project.", arabic), color = Muted, fontSize = 13.sp)
+                    Text(label("Backdrop — Apache-2.0", "Backdrop — Apache-2.0", arabic), color = Ice, fontWeight = FontWeight.SemiBold)
+                    Text(label("محرك التقاط الخلفية والمؤثرات المستخدم في طبقة الزجاج لديه إشعارات ترخيص منفصلة محفوظة في ملفات المشروع.", "The backdrop capture and effects engine used by the glass layer has its own license notices preserved in the project files.", arabic), color = Muted, fontSize = 13.sp)
+                }
+            },
+            actions = { TextButton(onClick = { showLicenseSheet = false }) { Text(label("إغلاق", "Close", arabic), color = Aqua) } }
+        )
     }
 }
 
