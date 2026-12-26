@@ -167,7 +167,7 @@ fun GlassPlatesHost(
                                     // Backdrop effects may be evaluated before Compose has supplied
                                     // a real draw size. Never read dimensions from Size.Unspecified:
                                     // it throws and crashes the main thread on affected devices.
-                                    if (!size.isSpecified || size.width <= 0f || size.height <= 0f) {
+                                    if (size == Size.Unspecified || size.width <= 0f || size.height <= 0f) {
                                         null
                                     } else {
                                         val center = Offset(size.width / 2f, size.height / 2f)
