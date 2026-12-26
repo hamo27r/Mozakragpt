@@ -1,6 +1,15 @@
 name: Exhale upstream validation
 
 on:
+  push:
+    branches:
+      - feature/exhale-brina-glass-integration
+    paths:
+      - ".github/workflows/exhale-validation.yml"
+      - ".gitmodules"
+      - "vendor/**"
+      - "app/src/main/**"
+      - "app/build.gradle.kts"
   pull_request:
     branches:
       - feature/community-content-sharing
